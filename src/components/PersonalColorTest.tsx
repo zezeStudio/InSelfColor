@@ -1846,7 +1846,7 @@ const CSS=`
   body{background:var(--cream);font-family:var(--fs);color:var(--text);overflow-x:hidden;}
   .w{min-height:100vh;background:var(--cream);position:relative;}
   .se{animation:si .55s cubic-bezier(0.16,1,0.3,1) both;}
-  @keyframes si{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:translateY(0)}}
+  @keyframes si{from{opacity:1;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
 
   /* NAV */
   .nav{display:flex;align-items:center;justify-content:space-between;height:64px;padding:0 32px;position:sticky;top:0;background:rgba(253,248,242,0.85);backdrop-filter:blur(10px);z-index:100;border-bottom:1px solid rgba(196,149,106,0.12);}
@@ -2892,40 +2892,6 @@ function LandingScreen({onStart, onGoToGuide, lang, setLang, onLogoClick, onNavi
       <KakaoTopBanner />
       <div className="land se">
         <div className="orb o1"/><div className="orb o2"/><div className="orb o3"/>
-        
-        {/* Development & Live Update Notice Banner */}
-        <div 
-          style={{
-            maxWidth: "480px",
-            width: "100%",
-            margin: "0 auto 20px",
-            padding: "11px 15px",
-            borderRadius: "14px",
-            background: "rgba(224, 155, 61, 0.09)",
-            border: "1px solid rgba(224, 155, 61, 0.32)",
-            display: "flex",
-            alignItems: "flex-start",
-            gap: "10px",
-            textAlign: "left",
-            boxSizing: "border-box",
-            position: "relative",
-            zIndex: 2,
-            backdropFilter: "blur(4px)"
-          }}
-          id="dev-update-notice-banner"
-        >
-          <span style={{ fontSize: "16px", lineHeight: "1.3", flexShrink: 0 }}>⚠️</span>
-          <div style={{ flex: 1, fontSize: "11.5px", lineHeight: "1.6", color: "#8C5618" }}>
-            <strong style={{ display: "block", marginBottom: "2px", fontWeight: "700", color: "#6E400B", fontSize: "12px" }}>
-              {lang === "ko" ? "서비스 상시 개발 및 무작위 실시간 업데이트 안내" : "Active Development & Random Updates Notice"}
-            </strong>
-            <span>
-              {lang === "ko"
-                ? "현재 서비스 개선 및 알고리즘 고도화 작업이 수시로 진행 중입니다. 별도의 정해진 일시나 주기 없이 무작위로 실시간 업데이트가 배포되므로, 업데이트 진행 중에는 일시적으로 사이트 접속이나 기능이 불안정할 수 있습니다. 이용에 너른 양해 부탁드립니다."
-                : "This service is currently under active development. Updates may be deployed randomly at any time without a fixed schedule, which may cause temporary instability during deployment. Thank you for your understanding."}
-            </span>
-          </div>
-        </div>
 
         <div className="lbadge">✦ Personal Color Analysis</div>
         <h1 className="ltitle">{T[lang].appTitle}<span>{T[lang].appTitleSub}</span></h1>
@@ -5857,6 +5823,9 @@ export default function PersonalColorTest({
   const [progress, setProgress] = useState(0);
   const [toast, setToast] = useState("");
   const toastRef = useRef<any>(null);
+  const [showSideAds, setShowSideAds] = useState(() =>
+    typeof window !== "undefined" ? window.matchMedia("(min-width: 820px)").matches : false
+  );
 
   const showToast = useCallback((msg: string)=>{
     setToast(msg); clearTimeout(toastRef.current);
@@ -5867,6 +5836,15 @@ export default function PersonalColorTest({
 
   useEffect(() => {
     trackSessionVisit();
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mq = window.matchMedia("(min-width: 820px)");
+    const update = () => setShowSideAds(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
   }, []);
 
   // Reset image / results status completely if user goes back to upload or landing pages
@@ -6006,15 +5984,19 @@ export default function PersonalColorTest({
 
   return (
     <>
-      {/* 160x600 Left Skyscraper Ad for Desktop (DAN-EvCbYNj9rO8ZN6jl) */}
-      <div className="pct-ad-sidebar pct-ad-left">
-        <KakaoAdBanner unit="DAN-EvCbYNj9rO8ZN6jl" />
-      </div>
+      {showSideAds && (
+        <>
+          {/* 160x600 Left Skyscraper Ad for Desktop (DAN-EvCbYNj9rO8ZN6jl) */}
+          <div className="pct-ad-sidebar pct-ad-left">
+            <KakaoAdBanner unit="DAN-EvCbYNj9rO8ZN6jl" width="160" height="600" />
+          </div>
 
-      {/* 160x600 Right Skyscraper Ad for Desktop (DAN-ZOigPvVGm9hQPf2a) */}
-      <div className="pct-ad-sidebar pct-ad-right">
-        <KakaoAdBanner unit="DAN-ZOigPvVGm9hQPf2a" />
-      </div>
+          {/* 160x600 Right Skyscraper Ad for Desktop (DAN-ZOigPvVGm9hQPf2a) */}
+          <div className="pct-ad-sidebar pct-ad-right">
+            <KakaoAdBanner unit="DAN-ZOigPvVGm9hQPf2a" width="160" height="600" />
+          </div>
+        </>
+      )}
 
       {page === "landing" && <LandingScreen onStart={() => navigateTo("upload")} onGoToGuide={onGoToGuide} lang={lang} setLang={setLang} onLogoClick={handleRetry} onNavigate={onNavigate}/>}
       {page === "upload" && <UploadScreen onBack={() => navigateTo("landing")} onAnalyze={handleAnalyze} uploadedImage={image} onImageSet={setImage} lang={lang} setLang={setLang} gender={gender} setGender={setGender} onLogoClick={handleRetry}/>}

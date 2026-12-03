@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="spring-top" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FF9A76" />
+      <stop offset="100%" stop-color="#FF6B4A" />
+    </linearGradient>
+    <linearGradient id="spring-bot" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FF7252" />
+      <stop offset="100%" stop-color="#F24B36" />
+    </linearGradient>
+    <linearGradient id="summer-top" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#70D0FF" />
+      <stop offset="100%" stop-color="#48B8F5" />
+    </linearGradient>
+    <linearGradient id="summer-bot" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#53BDF5" />
+      <stop offset="100%" stop-color="#359AE0" />
+    </linearGradient>
+    <linearGradient id="autumn-top" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#EAA03C" />
+      <stop offset="100%" stop-color="#D47E19" />
+    </linearGradient>
+    <linearGradient id="autumn-bot" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#D17B16" />
+      <stop offset="100%" stop-color="#B05B0A" />
+    </linearGradient>
+    <linearGradient id="winter-top" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#AD47A2" />
+      <stop offset="100%" stop-color="#872B84" />
+    </linearGradient>
+    <linearGradient id="winter-bot" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7E2578" />
+      <stop offset="100%" stop-color="#5D165B" />
+    </linearGradient>
+    <linearGradient id="star-gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF0BF" />
+      <stop offset="100%" stop-color="#DFB874" />
+    </linearGradient>
+  </defs>
+
+  <rect width="512" height="512" rx="108" fill="#1E1410" />
+
+  <!-- Top-left: Spring Coral -->
+  <path d="M86 86 H174 C228 86 256 126 256 184 V256 L86 86 Z" fill="url(#spring-top)" />
+  <path d="M86 86 V174 C86 228 126 256 184 256 H256 L86 86 Z" fill="url(#spring-bot)" />
+
+  <!-- Top-right: Summer Sky -->
+  <path d="M426 86 H338 C284 86 256 126 256 184 V256 L426 86 Z" fill="url(#summer-top)" />
+  <path d="M426 86 V174 C426 228 386 256 328 256 H256 L426 86 Z" fill="url(#summer-bot)" />
+
+  <!-- Bottom-left: Autumn Amber -->
+  <path d="M86 426 V338 C86 284 126 256 184 256 H256 L86 426 Z" fill="url(#autumn-top)" />
+  <path d="M86 426 H174 C228 426 256 386 256 328 V256 L86 426 Z" fill="url(#autumn-bot)" />
+
+  <!-- Bottom-right: Winter Plum -->
+  <path d="M426 426 H338 C284 426 256 386 256 328 V256 L426 426 Z" fill="url(#winter-top)" />
+  <path d="M426 426 V338 C426 284 386 256 328 256 H256 L426 426 Z" fill="url(#winter-bot)" />
+
+  <!-- Center diamond gap & sparkle star -->
+  <path d="M256 182 L274 238 L330 256 L274 274 L256 330 L238 274 L182 256 L238 238 Z" fill="#1E1410" />
+  <path d="M256 202 L269 243 L310 256 L269 269 L256 310 L243 269 L202 256 L243 243 Z" fill="url(#star-gold)" />
+</svg>

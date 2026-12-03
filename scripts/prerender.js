@@ -324,10 +324,13 @@ function createTypeHtml(t) {
     <title>${t.title} | InSelf Color</title>
     <meta name="description" content="${t.desc}" />
     <link rel="canonical" href="https://inselfcolor.pages.dev/types/${t.id}" />
-    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
-    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
-    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261203" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png?v=20261203" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=20261203" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png?v=20261203" />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico?v=20261203" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=20261203" />
+    <link rel="manifest" href="/site.webmanifest" />
     
     <meta property="og:type" content="article" />
     <meta property="og:title" content="${t.title} | InSelf Color" />
@@ -538,10 +541,13 @@ function createArticleHtml(art) {
     <title>${art.title} | InSelf Color 칼럼</title>
     <meta name="description" content="${art.summary}" />
     <link rel="canonical" href="https://inselfcolor.pages.dev/guide/${art.slug}" />
-    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
-    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
-    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261203" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png?v=20261203" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=20261203" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png?v=20261203" />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico?v=20261203" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=20261203" />
+    <link rel="manifest" href="/site.webmanifest" />
     
     <meta property="og:type" content="article" />
     <meta property="og:title" content="${art.title} | InSelf Color" />
@@ -645,10 +651,13 @@ const aboutHtml = `<!DOCTYPE html>
     <title>서비스 소개 (About Us) | InSelf Color</title>
     <meta name="description" content="InSelf Color는 PCCS 색채학과 CIE L*a*b* 색공간 모델에 기반한 100% 온디바이스 퍼스널컬러 진단 플랫폼입니다." />
     <link rel="canonical" href="https://inselfcolor.pages.dev/about" />
-    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
-    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
-    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261203" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png?v=20261203" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=20261203" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png?v=20261203" />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico?v=20261203" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=20261203" />
+    <link rel="manifest" href="/site.webmanifest" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="서비스 소개 (About Us) | InSelf Color" />
     <meta property="og:description" content="InSelf Color는 PCCS 색채학과 CIE L*a*b* 색공간 모델에 기반한 100% 온디바이스 퍼스널컬러 진단 플랫폼입니다." />
@@ -687,10 +696,13 @@ const contactHtml = `<!DOCTYPE html>
     <title>문의하기 & 고객 지원 (Contact Us) | InSelf Color</title>
     <meta name="description" content="InSelf Color 제휴, 기술 자문, 학술 피드백, 서비스 오류 신고를 위한 공식 문의 센터입니다." />
     <link rel="canonical" href="https://inselfcolor.pages.dev/contact" />
-    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
-    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
-    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261203" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png?v=20261203" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=20261203" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png?v=20261203" />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico?v=20261203" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=20261203" />
+    <link rel="manifest" href="/site.webmanifest" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="문의하기 & 고객 지원 (Contact Us) | InSelf Color" />
     <meta property="og:description" content="InSelf Color 제휴, 기술 자문, 학술 피드백, 서비스 오류 신고를 위한 공식 문의 센터입니다." />

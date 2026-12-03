@@ -852,6 +852,19 @@ export default function PersonalColorGuide({ onBack, lang = "ko", setLang }: Per
     return()=>window.removeEventListener("scroll", handleScroll);
   },[]);
 
+  const [showSideAds, setShowSideAds] = useState(() =>
+    typeof window !== "undefined" ? window.matchMedia("(min-width: 1100px)").matches : false
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mq = window.matchMedia("(min-width: 1100px)");
+    const update = () => setShowSideAds(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+
   const scrollToTop=()=>{
     window.scrollTo({top:0,behavior:"smooth"});
   };
@@ -1117,15 +1130,19 @@ export default function PersonalColorGuide({ onBack, lang = "ko", setLang }: Per
       <FontLoader/>
       <style>{CSS}</style>
 
-      {/* 160x600 Left Skyscraper Ad for Desktop (DAN-EvCbYNj9rO8ZN6jl) */}
-      <div className="pct-ad-sidebar pct-ad-left">
-        <KakaoAdBanner unit="DAN-EvCbYNj9rO8ZN6jl" />
-      </div>
+      {showSideAds && (
+        <>
+          {/* 160x600 Left Skyscraper Ad for Desktop (DAN-EvCbYNj9rO8ZN6jl) */}
+          <div className="pct-ad-sidebar pct-ad-left">
+            <KakaoAdBanner unit="DAN-EvCbYNj9rO8ZN6jl" width="160" height="600" />
+          </div>
 
-      {/* 160x600 Right Skyscraper Ad for Desktop (DAN-ZOigPvVGm9hQPf2a) */}
-      <div className="pct-ad-sidebar pct-ad-right">
-        <KakaoAdBanner unit="DAN-ZOigPvVGm9hQPf2a" />
-      </div>
+          {/* 160x600 Right Skyscraper Ad for Desktop (DAN-ZOigPvVGm9hQPf2a) */}
+          <div className="pct-ad-sidebar pct-ad-right">
+            <KakaoAdBanner unit="DAN-ZOigPvVGm9hQPf2a" width="160" height="600" />
+          </div>
+        </>
+      )}
 
       {/* ── NAV ── */}
       <nav className="gnav">

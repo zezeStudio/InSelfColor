@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, memo, type CSSProperties } from "react";
+import { useEffect, useRef, memo, type CSSProperties } from "react";
 
 export interface KakaoAdBannerProps {
   className?: string;
@@ -13,6 +13,26 @@ export interface KakaoAdBannerProps {
  * Implements the standard React/Next.js dynamic <ins> + <script> insertion pattern
  * directly into the document DOM without iframes.
  */
+function isElementVisibleForAd(el: HTMLElement | null): boolean {
+  if (!el || typeof window === "undefined") return false;
+  const rect = el.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return false;
+
+  let cur: HTMLElement | null = el;
+  while (cur && cur.nodeType === 1) {
+    const cs = window.getComputedStyle(cur);
+    if (cs.display === "none" || cs.visibility === "hidden") {
+      return false;
+    }
+    const opacity = parseFloat(cs.opacity || "1");
+    if (!Number.isFinite(opacity) || opacity <= 0) {
+      return false;
+    }
+    cur = cur.parentElement;
+  }
+  return true;
+}
+
 export const KakaoAdBanner = memo(function KakaoAdBanner({
   className = "",
   unit = "DAN-keG6pMHM3YLMdQa4",
@@ -21,49 +41,96 @@ export const KakaoAdBanner = memo(function KakaoAdBanner({
   style
 }: KakaoAdBannerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [isDev, setIsDev] = useState<boolean>(false);
-  const [adLoaded, setAdLoaded] = useState<boolean>(false);
 
   const w = String(width);
   const h = String(height);
 
   useEffect(() => {
-    // Detect preview / development environment
-    if (typeof window !== "undefined") {
-      const host = window.location.hostname;
-      const devEnvironment = host === "localhost" || host === "127.0.0.1" || host.includes("run.app");
-      setIsDev(devEnvironment);
-    }
-
     const container = containerRef.current;
     if (!container) return;
 
-    // Reset container contents to prevent duplicate ad elements on route change
-    container.innerHTML = "";
+    let cancelled = false;
+    let mounted = false;
+    let pollTimer: number | undefined;
+    let resizeObs: ResizeObserver | undefined;
 
-    // 1. Create official Kakao AdFit <ins> element
-    const ins = document.createElement("ins");
-    ins.className = "kakao_ad_area";
-    ins.style.display = "none";
-    ins.setAttribute("data-ad-unit", unit);
-    ins.setAttribute("data-ad-width", w);
-    ins.setAttribute("data-ad-height", h);
+    const mountAd = () => {
+      if (cancelled || mounted || !container) return;
+      if (!isElementVisibleForAd(container)) return;
 
-    // 2. Create official Kakao AdFit script element
-    const script = document.createElement("script");
-    script.type = "text/javascript";
-    script.src = "https://t1.daumcdn.net/kas/static/ba.min.js";
-    script.charset = "utf-8";
-    script.async = true;
+      mounted = true;
+      if (pollTimer !== undefined) {
+        window.clearInterval(pollTimer);
+        pollTimer = undefined;
+      }
+      if (resizeObs) {
+        resizeObs.disconnect();
+        resizeObs = undefined;
+      }
 
-    script.onload = () => {
-      setAdLoaded(true);
+      container.innerHTML = "";
+
+      // 1. Create official Kakao AdFit <ins> element
+      const ins = document.createElement("ins");
+      ins.className = "kakao_ad_area";
+      ins.style.display = "none";
+      ins.setAttribute("data-ad-unit", unit);
+      ins.setAttribute("data-ad-width", w);
+      ins.setAttribute("data-ad-height", h);
+
+      // 2. Create official Kakao AdFit script element
+      const script = document.createElement("script");
+      script.type = "text/javascript";
+      script.src = "https://t1.daumcdn.net/kas/static/ba.min.js";
+      script.charset = "utf-8";
+      script.async = true;
+
+      container.appendChild(ins);
+      container.appendChild(script);
     };
 
-    container.appendChild(ins);
-    container.appendChild(script);
+    // Attempt after layout paint so <style> tags and initial frames settle
+    const rafId = window.requestAnimationFrame(() => {
+      mountAd();
+      if (!mounted && !cancelled) {
+        let attempts = 0;
+        pollTimer = window.setInterval(() => {
+          attempts += 1;
+          mountAd();
+          if (mounted || attempts >= 30) {
+            if (pollTimer !== undefined) {
+              window.clearInterval(pollTimer);
+              pollTimer = undefined;
+            }
+          }
+        }, 120);
+      }
+    });
+
+    if (typeof ResizeObserver !== "undefined") {
+      resizeObs = new ResizeObserver(() => {
+        mountAd();
+      });
+      resizeObs.observe(container);
+    }
+
+    const onResize = () => mountAd();
+    window.addEventListener("resize", onResize);
 
     return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(rafId);
+      if (pollTimer !== undefined) window.clearInterval(pollTimer);
+      if (resizeObs) resizeObs.disconnect();
+      window.removeEventListener("resize", onResize);
+      try {
+        const adfit = (window as unknown as { adfit?: { destroy?: (u: string) => void } }).adfit;
+        if (mounted && adfit?.destroy) {
+          adfit.destroy(unit);
+        }
+      } catch {
+        // Ignore adfit cleanup errors
+      }
       if (container) {
         container.innerHTML = "";
       }
@@ -86,7 +153,6 @@ export const KakaoAdBanner = memo(function KakaoAdBanner({
         ...style
       }}
     >
-      {/* Real Kakao AdFit Target */}
       <div
         ref={containerRef}
         style={{
@@ -97,29 +163,6 @@ export const KakaoAdBanner = memo(function KakaoAdBanner({
           alignItems: "center"
         }}
       />
-
-      {/* Development Environment Visual Indicator (Only visible in localhost / dev preview) */}
-      {isDev && (
-        <div
-          style={{
-            width: "100%",
-            padding: "4px 8px",
-            background: "rgba(254, 229, 0, 0.15)",
-            border: "1px dashed rgba(254, 229, 0, 0.6)",
-            borderRadius: "6px",
-            fontSize: "10.5px",
-            color: "#4A3B12",
-            textAlign: "center",
-            marginTop: "2px",
-            lineHeight: "1.4"
-          }}
-        >
-          🟡 <b>AdFit 광고 영역 ({w}×{h})</b>: <code>{unit}</code>
-          <div style={{ fontSize: "9.5px", color: "rgba(74, 59, 18, 0.75)" }}>
-            ※ 카카오 애드핏은 등록 도메인(inselfcolor.pages.dev) 배포 시 실시간 광고가 송출됩니다.
-          </div>
-        </div>
-      )}
     </div>
   );
 });
