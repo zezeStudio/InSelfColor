@@ -247,7 +247,7 @@ export default function TermsOfService({ lang, setLang, onNavigate }: TermsOfSer
                 }}
               >
                 <div><b>• 서비스명:</b> InSelf Color (인셀프 컬러)</div>
-                <div><b>• 운영 및 개발:</b> InSelf Studio Labs</div>
+                <div><b>• 제작 및 운영:</b> InSelf Studio · ZezeLab</div>
                 <div><b>• 문의 이메일:</b> <a href="mailto:zezeteam2026@gmail.com" style={{ color: "#C4956A", textDecoration: "underline" }}>zezeteam2026@gmail.com</a></div>
               </div>
 
@@ -357,7 +357,7 @@ export default function TermsOfService({ lang, setLang, onNavigate }: TermsOfSer
                 }}
               >
                 <div><b>• Service:</b> InSelf Color</div>
-                <div><b>• Provider:</b> InSelf Studio Labs</div>
+                <div><b>• Provider:</b> InSelf Studio · ZezeLab</div>
                 <div><b>• Contact Email:</b> <a href="mailto:zezeteam2026@gmail.com" style={{ color: "#C4956A", textDecoration: "underline" }}>zezeteam2026@gmail.com</a></div>
               </div>
 

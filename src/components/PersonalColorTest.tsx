@@ -2,6 +2,15 @@ import React, { useState, useRef, useCallback, useEffect, useMemo } from "react"
 import html2canvas from "html2canvas";
 import { trackEvent, trackSessionVisit } from "../utils/stats";
 import KakaoAdBanner, { KakaoTopBanner, KakaoMiddleBanner } from "./KakaoAdBanner";
+import {
+  SUBTYPE_META,
+  getDefaultSubtypeForSeason,
+  buildShareResultUrl,
+  parseResultFromUrl,
+  type SubtypeMeta,
+  type SubtypeId,
+  type DiagnosisResult,
+} from "../utils/personalColorCatalog";
 
 // ═══════════════════════════════════════════════════════════
 // SEASON DATA 
@@ -294,7 +303,7 @@ const FAQ_DATA: Record<string, { q: string; a: string }[]> = {
 • 헤어/스타일링 연출: 머리 염색 색상, 컬러 렌즈, 메이크업 등의 대비 변화에 따라 베스트 룩의 폭이 조금씩 이동하며 어울리는 연출법이 서브 톤 영역으로 유동적으로 조화를 이룰 수 있습니다.`
     },
     {
-      q: "본 진단기기에서 제공하는 이미지와 가이드를 블로그나 SNS에 배포해도 되나요?",
+      q: "본 서비스(테스트)에서 제공하는 이미지와 가이드를 블로그나 SNS에 배포해도 되나요?",
       a: `네, 인셀프 컬러의 모든 분석 결과 이미지와 스타일링 가이드는 자유롭게 비영리적/상업적 용도로 배포하거나 인용하실 수 있습니다.
 
 1. 🚫 유명인 초상권 침해 우려 제로: 실존 연예인의 성명이나 미합의된 얼굴 초상권을 무단으로 도용하지 않습니다. '#사랑스러운_과즙미', '#은은한_라벤더'와 같이 아름답게 정제된 해시태그 키워드 중심으로 가이드를 제공합니다.
@@ -351,6 +360,407 @@ InSelf Color strictly follows the transparency and copyright compliance doctrine
 };
 
 // ═══════════════════════════════════════════════════════════
+// SAMPLE PREVIEW, PHOTO GUIDE, COMPATIBILITY & BEAUTY CURATION DATA
+// ═══════════════════════════════════════════════════════════
+const PHOTO_GUIDE_RULES = [
+  {
+    id: "light",
+    icon: "sun",
+    koTitle: "간접 자연광",
+    koDesc: "창가 낮 햇살 아래 촬영 (노란 조명 X)",
+    enTitle: "Soft Daylight",
+    enDesc: "Near a window in daylight (no yellow bulbs)",
+  },
+  {
+    id: "bare",
+    icon: "sparkles",
+    koTitle: "노필터 · 민낯",
+    koDesc: "보정 앱·짙은 색조 없이 기본 카메라",
+    enTitle: "No Filter · Bare",
+    enDesc: "Default camera with minimal makeup",
+  },
+  {
+    id: "backdrop",
+    icon: "frame",
+    koTitle: "단순한 배경",
+    koDesc: "흰색이나 밝은 무채색 벽면 권장",
+    enTitle: "Clean Backdrop",
+    enDesc: "White or neutral wall behind you",
+  },
+  {
+    id: "front",
+    icon: "face",
+    koTitle: "정면 중앙 구도",
+    koDesc: "이마와 턱선이 또렷하게 보이는 정면",
+    enTitle: "Front & Centered",
+    enDesc: "Clear front view showing forehead & chin",
+  },
+] as const;
+
+const COMPATIBILITY_MATRIX: Record<
+  string,
+  Record<
+    string,
+    {
+      score: number;
+      koTitle: string;
+      enTitle: string;
+      koDesc: string;
+      enDesc: string;
+      koLook: string;
+      enLook: string;
+    }
+  >
+> = {
+  spring: {
+    spring: {
+      score: 96,
+      koTitle: "햇살 가득 피치 웜 듀오",
+      enTitle: "Sunny Peach Harmony Duo",
+      koDesc: "두 사람 모두 밝고 맑은 옐로우 베이스를 지녀 함께 있을 때 화면 전체가 화사하게 살아납니다.",
+      enDesc: "Shared bright golden undertones create an uplifting, effortlessly radiant twin vibe.",
+      koLook: "아이보리·크림 린넨 셔츠 + 코랄·버터 옐로우 포인트 시밀러룩",
+      enLook: "Cream linen shirts paired with soft coral and butter-yellow accents",
+    },
+    summer: {
+      score: 88,
+      koTitle: "상큼함과 청초함의 파스텔 케미",
+      enTitle: "Fresh & Airy Pastel Chemistry",
+      koDesc: "봄 웜의 생기 있는 고명도와 여름 쿨의 부드러운 파스텔 명도가 어우러져 청량한 균형을 이룹니다.",
+      enDesc: "High-brightness clarity unites spring warmth and summer coolness into crisp balance.",
+      koLook: "밀키 아이보리 × 라벤더·소라빛 셔츠로 톤을 맞춘 데일리 커플·트윈룩",
+      enLook: "Milky ivory paired with dusty lavender and sky-blue separates",
+    },
+    autumn: {
+      score: 93,
+      koTitle: "황금빛 웜톤 선후배 시너지",
+      enTitle: "Golden Warmth Depth Synergy",
+      koDesc: "같은 웜톤 계열에서 명도 차이만 달라 함께 스타일링하면 입체적이고 안정감 있는 웜 무드가 완성됩니다.",
+      enDesc: "Complementary warm undertones spanning light peach and rich amber contrast smoothly.",
+      koLook: "아프리콧·베이지 니트 × 카멜·테라코타 자켓의 따뜻한 톤온톤 배색",
+      enLook: "Apricot knitwear paired with warm camel or terracotta outerwear",
+    },
+    winter: {
+      score: 82,
+      koTitle: "생기와 시크함의 선명한 반전 매력",
+      enTitle: "Vivid Energy & Sleek Contrast",
+      koDesc: "고채도 성향을 공유해 화이트·네이비를 축으로 포인트 컬러를 나누면 사진이 또렷하게 찍힙니다.",
+      enDesc: "Shared vivid saturation lets crisp white and navy bridge warm brights and cool contrast.",
+      koLook: "스노우 화이트 베이스 위에 코랄 포인트 × 로열블루·블랙 포인트 매치",
+      enLook: "Crisp white base split between bright coral and cobalt-navy accents",
+    },
+  },
+  summer: {
+    spring: {
+      score: 88,
+      koTitle: "파스텔 톤이 이어주는 맑은 케미",
+      enTitle: "Luminous Pastel Bridge",
+      koDesc: "고명도 중심의 부드러운 색감이 겹쳐 웜·쿨이 달라도 어색함 없이 산뜻하게 조화됩니다.",
+      enDesc: "Light, airy value keeps warm peach and cool rose harmonious in every frame.",
+      koLook: "파우더 핑크·연보라 상의 × 크림·살몬 베이지 톤의 라이트 톤인톤",
+      enLook: "Powder pink & lilac balanced with creamy ivory-beige",
+    },
+    summer: {
+      score: 97,
+      koTitle: "수채화처럼 맑은 쿨 파스텔 듀오",
+      enTitle: "Watercolor Cool Pastel Duo",
+      koDesc: "두 사람 모두 부드럽고 우아한 블루·로즈 언더톤이라 은은하고 고급스러운 무드가 극대화됩니다.",
+      enDesc: "Matching soft rose-blue bases create an effortless, refined editorial aesthetic.",
+      koLook: "스틸블루·애쉬그레이 셔츠 + 모브·라벤더 니트의 수채화 시밀러룩",
+      enLook: "Steel blue and ash grey matched with muted mauve knitwear",
+    },
+    autumn: {
+      score: 86,
+      koTitle: "소프트 뮤트 감성의 차분한 조합",
+      enTitle: "Soft Muted Editorial Pair",
+      koDesc: "채도를 한 톤 낮춘 뮤트 영역이 맞물려, 그레이쉬 베이지와 로즈 브라운으로 세련되게 어울립니다.",
+      enDesc: "Muted saturation allows smoky taupe and soft rose-beige to blend seamlessly.",
+      koLook: "오트밀·코코아 베이지와 애쉬 블루 데님을 활용한 저대비 뉴트럴 룩",
+      enLook: "Oatmeal taupe and cocoa neutrals paired with washed ash denim",
+    },
+    winter: {
+      score: 92,
+      koTitle: "아이스 쿨톤 실버-네이비 케미",
+      enTitle: "Icy Cool Silver & Navy Duo",
+      koDesc: "같은 쿨톤 계열의 명도 대비가 자연스럽게 어우러져 도회적이고 깔끔한 인상을 남깁니다.",
+      enDesc: "Cool blue bases align naturally across icy pastels and sharp monochrome tones.",
+      koLook: "아이스 블루·화이트 × 차콜·딥 네이비 아우터의 쿨톤 모노크롬",
+      enLook: "Icy blue and crisp white alongside deep navy tailoring",
+    },
+  },
+  autumn: {
+    spring: {
+      score: 93,
+      koTitle: "따뜻한 골든 브리즈 웜톤 듀오",
+      enTitle: "Warm Golden Breeze Synergy",
+      koDesc: "동일한 황금빛 베이스에 밝고 깊은 음영이 공존해 가장 포근하고 생동감 있는 조화를 보여줍니다.",
+      enDesc: "Shared golden warmth creates a rich interplay of sunlit light and cozy earth depth.",
+      koLook: "카멜·브라운 아우터 × 버터·아이보리 이너로 맞추는 어텀-스프링 룩",
+      enLook: "Camel tailoring styled alongside warm butter-cream layers",
+    },
+    summer: {
+      score: 86,
+      koTitle: "차분한 저채도 뉴트럴 케미",
+      enTitle: "Quiet Muted Neutral Harmony",
+      koDesc: "과한 원색 대신 부드럽게 톤 다운된 토프·로즈·린넨 색상이 만나 세련된 무드를 만듭니다.",
+      enDesc: "Low-chroma elegance unites muted rose-greys with soft sand and olive tones.",
+      koLook: "샌드 베이지·카키 팬츠 × 멜로우 그레이·라일락 니트 조합",
+      enLook: "Sand beige trousers paired with dusty heather-grey knits",
+    },
+    autumn: {
+      score: 96,
+      koTitle: "클래식 어스톤 빈티지 듀오",
+      enTitle: "Classic Earth-Tone Vintage Duo",
+      koDesc: "풍부한 테라코타, 올리브, 모카 브라운이 겹쳐지며 깊이감 있고 성숙한 분위기를 완성합니다.",
+      enDesc: "Layered terracotta, olive, and espresso shades build timeless autumn depth.",
+      koLook: "트렌치코트·스웨이드 자켓과 다크브라운·올리브 커플 스타일링",
+      enLook: "Trench silhouettes and suede textures in olive and espresso",
+    },
+    winter: {
+      score: 84,
+      koTitle: "딥 음영이 통하는 묵직한 대비 케미",
+      enTitle: "Deep Shadow Bold Chemistry",
+      koDesc: "저명도(딥) 축에서 만나는 버건디, 다크 초콜릿, 에메랄드 배색이 강렬한 무드를 만듭니다.",
+      enDesc: "Shared deep value lets burgundy, dark chocolate, and emerald shine together.",
+      koLook: "에스프레소 브라운·골드 × 제트블랙·버건디 포인트의 이브닝 룩",
+      enLook: "Dark espresso paired with burgundy and obsidian evening accents",
+    },
+  },
+  winter: {
+    spring: {
+      score: 82,
+      koTitle: "고채도 컬러가 빛나는 모던 케미",
+      enTitle: "High-Chroma Crisp Contrast",
+      koDesc: "선명한 채도감을 공유해 깔끔한 화이트 바탕에 포인트를 나누어 배치하면 개성이 돋보입니다.",
+      enDesc: "High clarity lets crisp white unify bold jewel hues and sunny brights.",
+      koLook: "리얼 화이트 셔츠 × 코랄 포인트 & 블랙 테일러드 슬랙스 매치",
+      enLook: "Optic white tops with sharp black tailoring and coral accents",
+    },
+    summer: {
+      score: 92,
+      koTitle: "쿨톤 명도 대비가 빛나는 듀오",
+      enTitle: "Cool Tonal Contrast Pair",
+      koDesc: "블루 베이스를 공유해 겨울 쿨의 선명한 블랙·네이비와 여름 쿨의 파우더 컬러가 깔끔하게 이어집니다.",
+      enDesc: "Cool blue bases link soft powdery pastels with striking winter navy and black.",
+      koLook: "네이비·블랙 블레이저 × 아이시 라벤더·파우더 블루 이너 레이어링",
+      enLook: "Tailored charcoal and navy over icy lavender and powder blue",
+    },
+    autumn: {
+      score: 84,
+      koTitle: "딥 컬러로 완성하는 무드 시너지",
+      enTitle: "Deep Tone Evening Synergy",
+      koDesc: "깊고 짙은 색감을 소화하는 두 타입이 만나 버건디, 딥그린, 블랙&브라운으로 고혹적인 조합을 냅니다.",
+      enDesc: "Both seasons carry deep rich values, shining in burgundy, forest green, and dark neutrals.",
+      koLook: "딥 버건디·블랙 룩 × 테라코타·다크브라운 레더 믹스매치",
+      enLook: "Burgundy and black matched with rich dark leather layers",
+    },
+    winter: {
+      score: 97,
+      koTitle: "압도적 존재감의 모노크롬 듀오",
+      enTitle: "Sleek Monochrome Power Duo",
+      koDesc: "두 사람 모두 고대비 블랙·화이트와 보석 톤이 잘 어울려 세련되고 도회적인 시너지가 최고치에 달합니다.",
+      enDesc: "Double high-contrast cool clarity creates iconic monochrome and jewel-tone impact.",
+      koLook: "블랙&화이트 고대비 수트 + 로열블루·체리버건디 포인트 룩",
+      enLook: "Graphic black-and-white tailoring accented with royal blue or cherry",
+    },
+  },
+};
+
+interface AffiliateProduct {
+  id: string;
+  categoryKo: string;
+  categoryEn: string;
+  nameKo: string;
+  nameEn: string;
+  hex: string;
+  shadeKo: string;
+  shadeEn: string;
+  reasonKo: string;
+  reasonEn: string;
+  searchQueryKo: string;
+  searchQueryEn: string;
+}
+
+const AFFILIATE_CURATION: Record<string, AffiliateProduct[]> = {
+  spring: [
+    {
+      id: "sp-lip",
+      categoryKo: "립 베스트",
+      categoryEn: "Best Lip",
+      nameKo: "피치 코랄 글로우 워터 틴트",
+      nameEn: "Peach Coral Glow Water Tint",
+      hex: "#FF7E67",
+      shadeKo: "맑은 애프리콧 · 피치 코랄",
+      shadeEn: "Clear Apricot · Peach Coral",
+      reasonKo: "투명한 광택과 따뜻한 복숭아빛 발색이 봄 웜톤 안색을 즉각 밝혀줍니다.",
+      reasonEn: "Sheer glossy shine and warm peach pigment brighten golden undertones instantly.",
+      searchQueryKo: "봄웜톤 피치 코랄 글로우 립 틴트",
+      searchQueryEn: "peach coral glow lip tint",
+    },
+    {
+      id: "sp-cheek",
+      categoryKo: "치크 · 아이",
+      categoryEn: "Cheek & Eye",
+      nameKo: "살몬 블러쉬 & 샴페인 골드 섀도우",
+      nameEn: "Salmon Blush & Champagne Shadow",
+      hex: "#FFB085",
+      shadeKo: "라이트 살몬 · 골드 펄",
+      shadeEn: "Light Salmon · Gold Shimmer",
+      reasonKo: "텁텁함 없이 수채화처럼 올라오는 살구·골드 입자가 생기를 더해줍니다.",
+      reasonEn: "Fine translucent apricot tones and delicate gold shimmer avoid heaviness.",
+      searchQueryKo: "봄웜톤 살구 코랄 블러셔 샴페인 팔레트",
+      searchQueryEn: "coral apricot blush eyeshadow palette",
+    },
+    {
+      id: "sp-fashion",
+      categoryKo: "패션 키 아이템",
+      categoryEn: "Fashion Staple",
+      nameKo: "크림 아이보리 린넨·니트 가디건",
+      nameEn: "Cream Ivory Knit Cardigan",
+      hex: "#FFF1DC",
+      shadeKo: "밀키 크림 · 버터 아이보리",
+      shadeEn: "Milky Cream · Butter Ivory",
+      reasonKo: "생백색 대신 따뜻한 크림 화이트를 얼굴 가까이에 두면 혈색이 맑아 보입니다.",
+      reasonEn: "Warm creamy ivory near the jawline softens contrast and enhances glow.",
+      searchQueryKo: "아이보리 크림 봄 니트 가디건",
+      searchQueryEn: "cream ivory knit cardigan",
+    },
+  ],
+  summer: [
+    {
+      id: "su-lip",
+      categoryKo: "립 베스트",
+      categoryEn: "Best Lip",
+      nameKo: "소프트 모브 로즈 벨벳 틴트",
+      nameEn: "Soft Mauve Rose Velvet Tint",
+      hex: "#D4889E",
+      shadeKo: "딸기우유 핑크 · 쿨 모브",
+      shadeEn: "Milky Rose · Cool Mauve",
+      reasonKo: "노란기를 중화하고 차분한 로즈빛 생기를 살려주는 여름 쿨 대표 립 톤입니다.",
+      reasonEn: "Balances warm yellow cast with delicate muted pink-rose harmony.",
+      searchQueryKo: "여름쿨톤 모브 로즈 핑크 틴트",
+      searchQueryEn: "cool mauve rose lip tint",
+    },
+    {
+      id: "su-cheek",
+      categoryKo: "치크 · 아이",
+      categoryEn: "Cheek & Eye",
+      nameKo: "라벤더 블러셔 & 애쉬 토프 팔레트",
+      nameEn: "Lavender Blush & Ash Taupe Palette",
+      hex: "#C8AED8",
+      shadeKo: "페일 라일락 · 애쉬 브라운",
+      shadeEn: "Pale Lilac · Cool Ash Taupe",
+      reasonKo: "흰 기 도는 라벤더 치크로 홍조를 정돈하고 회갈색 음영으로 깔끔한 눈매를 만듭니다.",
+      reasonEn: "Milky lilac neutralizes redness while cool ash taupe shapes soft eye depth.",
+      searchQueryKo: "여름쿨톤 라벤더 블러셔 쿨톤 섀도우 팔레트",
+      searchQueryEn: "lavender blush cool tone eyeshadow",
+    },
+    {
+      id: "su-fashion",
+      categoryKo: "패션 키 아이템",
+      categoryEn: "Fashion Staple",
+      nameKo: "스틸 블루 · 라벤더 코튼 셔츠",
+      nameEn: "Steel Blue Oxford Cotton Shirt",
+      hex: "#9BB5D6",
+      shadeKo: "소라빛 스틸 블루 · 파우더 블루",
+      shadeEn: "Dusty Steel Blue · Powder Blue",
+      reasonKo: "채도를 살짝 낮춘 시원한 블루 컬러가 피부를 한 톤 더 맑고 투명하게 연출합니다.",
+      reasonEn: "Soft misty blue reflects cool light cleanly across the complexion.",
+      searchQueryKo: "스카이블루 소라색 코튼 셔츠",
+      searchQueryEn: "powder blue cotton shirt",
+    },
+  ],
+  autumn: [
+    {
+      id: "au-lip",
+      categoryKo: "립 베스트",
+      categoryEn: "Best Lip",
+      nameKo: "브릭 테라코타 매트 립스틱",
+      nameEn: "Brick Terracotta Matte Lipstick",
+      hex: "#B54D32",
+      shadeKo: "누디 진저 · 브릭 칠리",
+      shadeEn: "Muted Ginger · Brick Chili",
+      reasonKo: "깊이 있는 벽돌·칠리 계열의 벨벳 텍스처가 가을 웜톤 고유의 우아함을 살립니다.",
+      reasonEn: "Velvety terracotta-brick hues echo rich golden and bronze skin depth.",
+      searchQueryKo: "가을웜톤 브릭 테라코타 매트 립스틱",
+      searchQueryEn: "terracotta brick matte lipstick",
+    },
+    {
+      id: "au-cheek",
+      categoryKo: "치크 · 아이",
+      categoryEn: "Cheek & Eye",
+      nameKo: "아몬드 누드 치크 & 카멜 음영 팔레트",
+      nameEn: "Almond Cheek & Camel Eyeshadow",
+      hex: "#C5895A",
+      shadeKo: "구운 아몬드 · 로즈 브론즈",
+      shadeEn: "Toasted Almond · Bronze Matte",
+      reasonKo: "펄 없는 매트 음영 섀도우와 누드 브라운 블러셔가 자연스러운 윤곽을 완성합니다.",
+      reasonEn: "Matte caramel browns and toasted almond sculpt warm contours effortlessly.",
+      searchQueryKo: "가을웜톤 음영 섀도우 팔레트 누드 블러셔",
+      searchQueryEn: "warm brown matte eyeshadow palette",
+    },
+    {
+      id: "au-fashion",
+      categoryKo: "패션 키 아이템",
+      categoryEn: "Fashion Staple",
+      nameKo: "카멜 · 올리브 테일러드 트렌치 코트",
+      nameEn: "Camel & Olive Tailored Trench",
+      hex: "#B3804C",
+      shadeKo: "리치 카멜 · 올리브 카키",
+      shadeEn: "Rich Camel · Olive Khaki",
+      reasonKo: "따뜻한 어스톤의 텍스처(스웨이드·울·트렌치)가 성숙하고 고급스러운 분위기를 배가시킵니다.",
+      reasonEn: "Textured earth-toned outerwear brings warm autumnal luxury into focus.",
+      searchQueryKo: "카멜 트렌치코트 가을 웜톤 자켓",
+      searchQueryEn: "camel tailored trench coat",
+    },
+  ],
+  winter: [
+    {
+      id: "wi-lip",
+      categoryKo: "립 베스트",
+      categoryEn: "Best Lip",
+      nameKo: "체리 버건디 · 푸시아 벨벳 립",
+      nameEn: "Cherry Burgundy & Fuchsia Lip",
+      hex: "#8E1D3B",
+      shadeKo: "쿨 체리 레드 · 딥 플럼",
+      shadeEn: "Cool Cherry · Deep Plum",
+      reasonKo: "노란기 뺀 푸른빛 레드·플럼 포인트가 겨울 쿨톤의 도회적 대비감을 살려줍니다.",
+      reasonEn: "Blue-based cherry and deep plum amplify crisp winter clarity.",
+      searchQueryKo: "겨울쿨톤 체리 버건디 플럼 립스틱",
+      searchQueryEn: "cool cherry burgundy lipstick",
+    },
+    {
+      id: "wi-cheek",
+      categoryKo: "치크 · 아이",
+      categoryEn: "Cheek & Eye",
+      nameKo: "쿨 베리 치크 & 실버 모노 섀도우",
+      nameEn: "Cool Berry Cheek & Silver Mono Shadow",
+      hex: "#9B6A8B",
+      shadeKo: "플럼 로즈 · 아이시 실버 펄",
+      shadeEn: "Plum Rose · Icy Silver Shimmer",
+      reasonKo: "깔끔한 아이라인과 투명한 실버·아이시 펄로 이목구비 선명도를 극대화합니다.",
+      reasonEn: "Clean graphic definition and crisp icy shimmer sharpen contrast.",
+      searchQueryKo: "겨울쿨톤 플럼 블러셔 실버 글리터",
+      searchQueryEn: "plum blush icy silver eyeshadow",
+    },
+    {
+      id: "wi-fashion",
+      categoryKo: "패션 키 아이템",
+      categoryEn: "Fashion Staple",
+      nameKo: "제트 블랙 · 스노우 화이트 셔츠 & 자켓",
+      nameEn: "Jet Black Blazer & Optic White Shirt",
+      hex: "#1E222B",
+      shadeKo: "리얼 블랙 · 옵틱 화이트",
+      shadeEn: "Jet Black · Optic White",
+      reasonKo: "흑백의 선명한 명도 대비가 베이지보다 겨울 쿨톤 얼굴 윤곽을 훨씬 또렷하게 살립니다.",
+      reasonEn: "Stark black-and-white monochrome highlights crisp facial structure cleanly.",
+      searchQueryKo: "블랙 테일러드 블레이저 화이트 셔츠",
+      searchQueryEn: "black tailored blazer white shirt",
+    },
+  ],
+};
+
+// ═══════════════════════════════════════════════════════════
 // ALGORITHM
 // ═══════════════════════════════════════════════════════════
 function isSkinTone(r: number, g: number, b: number){
@@ -373,62 +783,259 @@ function rgbToHsl(r: number, g: number, b: number){
   }
   return{h:h*360,s,l};
 }
-function analyzePersonalColor(imgEl: HTMLImageElement){
-  try{
+
+function rgbToLab(r: number, g: number, b: number): { L: number; a: number; b: number; chroma: number } {
+  const toLinear = (c: number) => {
+    const v = c / 255;
+    return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  };
+  const lr = toLinear(r);
+  const lg = toLinear(g);
+  const lb = toLinear(b);
+  const x = (lr * 0.4124564 + lg * 0.3575761 + lb * 0.1804375) / 0.95047;
+  const y = (lr * 0.2126729 + lg * 0.7151522 + lb * 0.072175) / 1.0;
+  const z = (lr * 0.0193339 + lg * 0.119192 + lb * 0.9503041) / 1.08883;
+  const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  const fx = f(x);
+  const fy = f(y);
+  const fz = f(z);
+  const L = 116 * fy - 16;
+  const a = 500 * (fx - fy);
+  const labB = 200 * (fy - fz);
+  return { L, a, b: labB, chroma: Math.hypot(a, labB) };
+}
+
+function estimateWhiteBalanceGain(
+  px: Uint8ClampedArray,
+  w: number,
+  h: number
+): { gainR: number; gainG: number; gainB: number; mode: "warm_neutralized" | "cool_neutralized" | "balanced" } {
+  // Sample outer backdrop & bright low-chroma neutral pixels to cancel indoor yellow/blue illuminant cast
+  let neutralR = 0;
+  let neutralG = 0;
+  let neutralB = 0;
+  let neutralCount = 0;
+  let sceneR = 0;
+  let sceneG = 0;
+  let sceneB = 0;
+  let sceneCount = 0;
+
+  for (let y = 0; y < h; y += 2) {
+    const isOuterMargin = y < h * 0.16;
+    for (let x = 0; x < w; x += 2) {
+      const idx = (y * w + x) * 4;
+      const r = px[idx];
+      const g = px[idx + 1];
+      const b = px[idx + 2];
+      const mx = Math.max(r, g, b);
+      const mn = Math.min(r, g, b);
+      const avg = (r + g + b) / 3;
+      if (avg > 30 && avg < 246) {
+        sceneR += r;
+        sceneG += g;
+        sceneB += b;
+        sceneCount++;
+      }
+      const inSideMargin = x < w * 0.14 || x > w * 0.86 || isOuterMargin;
+      // Neutral-ish bright areas (white wall, eye sclera, collar, neutral light surface)
+      if (avg > 145 && avg < 248 && mx - mn < 36 && (inSideMargin || !isSkinTone(r, g, b))) {
+        neutralR += r;
+        neutralG += g;
+        neutralB += b;
+        neutralCount++;
+      }
+    }
+  }
+
+  let refR = 1;
+  let refG = 1;
+  let refB = 1;
+  let strength = 0.55;
+
+  if (neutralCount >= 40) {
+    refR = neutralR / neutralCount;
+    refG = neutralG / neutralCount;
+    refB = neutralB / neutralCount;
+    strength = 0.68;
+  } else if (sceneCount > 0) {
+    refR = sceneR / sceneCount;
+    refG = sceneG / sceneCount;
+    refB = sceneB / sceneCount;
+    strength = 0.32;
+  } else {
+    return { gainR: 1, gainG: 1, gainB: 1, mode: "balanced" };
+  }
+
+  const target = (refR + refG + refB) / 3;
+  const clampGain = (raw: number) => Math.max(0.82, Math.min(1.22, 1 + (raw - 1) * strength));
+  const gainR = clampGain(target / Math.max(refR, 1));
+  const gainG = clampGain(target / Math.max(refG, 1));
+  const gainB = clampGain(target / Math.max(refB, 1));
+
+  let mode: "warm_neutralized" | "cool_neutralized" | "balanced" = "balanced";
+  if (gainB - gainR > 0.045) mode = "warm_neutralized";
+  else if (gainR - gainB > 0.045) mode = "cool_neutralized";
+
+  return { gainR, gainG, gainB, mode };
+}
+
+function classifySubtype(
+  season: "spring" | "summer" | "autumn" | "winter",
+  lab: { L: number; a: number; b: number; chroma: number },
+  contrast: number
+): SubtypeId {
+  if (season === "spring") {
+    if (lab.chroma >= 23.5 || contrast >= 0.45) return "spring-bright";
+    if (lab.L >= 68.5 && lab.b < 20.5) return "spring-light";
+    return "spring-warm";
+  }
+  if (season === "summer") {
+    if (lab.L >= 68.5 && lab.chroma < 19.8) return "summer-light";
+    if (lab.chroma < 16.5 || (lab.L < 66 && lab.b > 11.2)) return "summer-mute";
+    return "summer-cool";
+  }
+  if (season === "autumn") {
+    if (lab.L < 55.5 || contrast >= 0.47) return "autumn-deep";
+    if (lab.chroma < 19.5) return "autumn-mute";
+    return "autumn-warm";
+  }
+  if (lab.chroma >= 20.8 && contrast >= 0.46) return "winter-bright";
+  if (lab.L < 54.5) return "winter-deep";
+  return "winter-cool";
+}
+
+function analyzePersonalColor(imgEl: HTMLImageElement, autoWb = true): DiagnosisResult {
+  try {
     const canvas = document.createElement("canvas");
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("Could not get 2d canvas context");
-    const MAX=400;
-    let w=imgEl.naturalWidth||imgEl.width||300;
-    let h=imgEl.naturalHeight||imgEl.height||300;
-    const sc=Math.min(MAX/w,MAX/h,1);
-    w=Math.max(1,Math.floor(w*sc));h=Math.max(1,Math.floor(h*sc));
-    canvas.width=w;canvas.height=h;
-    ctx.drawImage(imgEl,0,0,w,h);
-    const x1=Math.floor(w*0.15),y1=Math.floor(h*0.08),x2=Math.floor(w*0.85),y2=Math.floor(h*0.88);
-    const data=ctx.getImageData(x1,y1,Math.max(1,x2-x1),Math.max(1,y2-y1));
-    const px=data.data;
+    const MAX = 400;
+    let w = imgEl.naturalWidth || imgEl.width || 300;
+    let h = imgEl.naturalHeight || imgEl.height || 300;
+    const sc = Math.min(MAX / w, MAX / h, 1);
+    w = Math.max(1, Math.floor(w * sc));
+    h = Math.max(1, Math.floor(h * sc));
+    canvas.width = w;
+    canvas.height = h;
+    ctx.drawImage(imgEl, 0, 0, w, h);
+
+    const fullData = ctx.getImageData(0, 0, w, h).data;
+    const wb = autoWb
+      ? estimateWhiteBalanceGain(fullData, w, h)
+      : { gainR: 1, gainG: 1, gainB: 1, mode: "balanced" as const };
+
+    const x1 = Math.floor(w * 0.15);
+    const y1 = Math.floor(h * 0.08);
+    const x2 = Math.floor(w * 0.85);
+    const y2 = Math.floor(h * 0.88);
+    const data = ctx.getImageData(x1, y1, Math.max(1, x2 - x1), Math.max(1, y2 - y1));
+    const px = data.data;
+
     let skin: [number, number, number][] = [];
-    for(let i=0;i<px.length;i+=4)if(isSkinTone(px[i],px[i+1],px[i+2]))skin.push([px[i],px[i+1],px[i+2]]);
-    if(skin.length<80){
-      skin=[];
-      for(let i=0;i<px.length;i+=4){const br=(px[i]+px[i+1]+px[i+2])/3;if(br>40&&br<220)skin.push([px[i],px[i+1],px[i+2]]);}
+    const lumaSamples: number[] = [];
+
+    for (let i = 0; i < px.length; i += 4) {
+      const r = Math.min(255, px[i] * wb.gainR);
+      const g = Math.min(255, px[i + 1] * wb.gainG);
+      const b = Math.min(255, px[i + 2] * wb.gainB);
+      const isMattePad = px[i] <= 24 && px[i + 1] <= 24 && px[i + 2] <= 24;
+      if (!isMattePad) {
+        lumaSamples.push((r * 0.299 + g * 0.587 + b * 0.114) / 255);
+      }
+      if (isSkinTone(r, g, b)) {
+        skin.push([r, g, b]);
+      }
     }
-    if(skin.length===0)throw new Error("no pixels");
-    const n=skin.length;
-    const avgR=skin.reduce((s,p)=>s+p[0],0)/n;
-    const avgG=skin.reduce((s,p)=>s+p[1],0)/n;
-    const avgB=skin.reduce((s,p)=>s+p[2],0)/n;
-    const{l:light}=rgbToHsl(avgR,avgG,avgB);
-    const warmth=(avgR-avgB)/Math.max(avgR,1);
-    const yellow=(avgG-avgB)/Math.max(avgG,1);
-    const warmScore=warmth*0.65+yellow*0.35;
-    const brightness=light;
-    const WARM_TH=0.16,LIGHT_TH=0.52;
-    const isWarm=warmScore>=WARM_TH,isLight=brightness>=LIGHT_TH;
-    let season: string;
-    if(isWarm&&isLight)season="spring";
-    else if(!isWarm&&isLight)season="summer";
-    else if(isWarm&&!isLight)season="autumn";
-    else season="winter";
-    const raw: Record<string, number> = {
-      spring:Math.max(0.1,warmScore*60+(brightness-0.30)*50),
-      summer:Math.max(0.1,(0.35-warmScore)*45+(brightness-0.30)*50+10),
-      autumn:Math.max(0.1,warmScore*60+(0.75-brightness)*50),
-      winter:Math.max(0.1,(0.35-warmScore)*45+(0.75-brightness)*50+10),
+    if (skin.length < 80) {
+      skin = [];
+      for (let i = 0; i < px.length; i += 4) {
+        const r = Math.min(255, px[i] * wb.gainR);
+        const g = Math.min(255, px[i + 1] * wb.gainG);
+        const b = Math.min(255, px[i + 2] * wb.gainB);
+        const br = (r + g + b) / 3;
+        if (br > 40 && br < 225) skin.push([r, g, b]);
+      }
+    }
+    if (skin.length === 0) throw new Error("no pixels");
+
+    const n = skin.length;
+    const avgR = skin.reduce((s, p) => s + p[0], 0) / n;
+    const avgG = skin.reduce((s, p) => s + p[1], 0) / n;
+    const avgB = skin.reduce((s, p) => s + p[2], 0) / n;
+
+    const { l: light } = rgbToHsl(avgR, avgG, avgB);
+    const lab = rgbToLab(avgR, avgG, avgB);
+
+    // Compute value contrast between darkest upper/feature tones (p10) and skin luminance
+    lumaSamples.sort((a, b) => a - b);
+    const p10Luma = lumaSamples.length > 0 ? (lumaSamples[Math.floor(lumaSamples.length * 0.1)] ?? 0.2) : 0.2;
+    const skinLuma = (avgR * 0.299 + avgG * 0.587 + avgB * 0.114) / 255;
+    const contrast = Math.max(0.05, Math.min(0.85, skinLuma - p10Luma));
+
+    const warmth = (avgR - avgB) / Math.max(avgR, 1);
+    const yellow = (avgG - avgB) / Math.max(avgG, 1);
+    const warmScore = warmth * 0.65 + yellow * 0.35;
+    const brightness = light;
+
+    const WARM_TH = 0.16;
+    const LIGHT_TH = 0.52;
+    const isWarm = warmScore >= WARM_TH;
+    const isLight = brightness >= LIGHT_TH;
+
+    let season: "spring" | "summer" | "autumn" | "winter";
+    if (isWarm && isLight) season = "spring";
+    else if (!isWarm && isLight) season = "summer";
+    else if (isWarm && !isLight) season = "autumn";
+    else season = "winter";
+
+    const raw: Record<"spring" | "summer" | "autumn" | "winter", number> = {
+      spring: Math.max(0.1, warmScore * 60 + (brightness - 0.3) * 50),
+      summer: Math.max(0.1, (0.35 - warmScore) * 45 + (brightness - 0.3) * 50 + 10),
+      autumn: Math.max(0.1, warmScore * 60 + (0.75 - brightness) * 50),
+      winter: Math.max(0.1, (0.35 - warmScore) * 45 + (0.75 - brightness) * 50 + 10),
     };
-    // Ensure winner has highest raw score
-    const maxRaw=Math.max(...Object.values(raw));
-    if(raw[season]<maxRaw)raw[season]=maxRaw+0.01;
-    const total=Object.values(raw).reduce((a,b)=>a+b,0);
-    const scores: Record<string, number> = {};
-    Object.keys(raw).forEach(k=>{scores[k]=Math.max(5,Math.round(raw[k]/total*100));});
-    // Fix rounding to exactly 100
-    const diff=100-Object.values(scores).reduce((a,b)=>a+b,0);
-    scores[season]=Math.max(5,scores[season]+diff);
-    return{season,scores,skinCount:n,warmScore,brightness};
-  }catch(e){
-    return{season:"spring",scores:{spring:40,summer:27,autumn:21,winter:12},skinCount:0,error:true};
+
+    const maxRaw = Math.max(...Object.values(raw));
+    if (raw[season] < maxRaw) raw[season] = maxRaw + 0.01;
+    const total = Object.values(raw).reduce((a, b) => a + b, 0);
+    const scores: Record<"spring" | "summer" | "autumn" | "winter", number> = {
+      spring: Math.max(5, Math.round((raw.spring / total) * 100)),
+      summer: Math.max(5, Math.round((raw.summer / total) * 100)),
+      autumn: Math.max(5, Math.round((raw.autumn / total) * 100)),
+      winter: Math.max(5, Math.round((raw.winter / total) * 100)),
+    };
+    const diff = 100 - (scores.spring + scores.summer + scores.autumn + scores.winter);
+    scores[season] = Math.max(5, scores[season] + diff);
+
+    const subtype = classifySubtype(season, lab, contrast);
+
+    return {
+      season,
+      subtype,
+      scores,
+      skinCount: n,
+      warmScore,
+      brightness,
+      wbApplied: autoWb,
+      wbMode: wb.mode,
+      metrics: {
+        L: Number(lab.L.toFixed(1)),
+        a: Number(lab.a.toFixed(1)),
+        b: Number(lab.b.toFixed(1)),
+        chroma: Number(lab.chroma.toFixed(1)),
+        contrast: Number(contrast.toFixed(2)),
+      },
+    };
+  } catch {
+    return {
+      season: "spring",
+      subtype: "spring-warm",
+      scores: { spring: 40, summer: 27, autumn: 21, winter: 12 },
+      skinCount: 0,
+      wbApplied: autoWb,
+      wbMode: "balanced",
+      error: true,
+    };
   }
 }
 
@@ -468,15 +1075,38 @@ function clampCropOffset(
   dx: number,
   dy: number
 ): { cropSide: number; dx: number; dy: number; sx: number; sy: number } {
-  const safeZoom = Math.max(1, Math.min(3, zoom));
+  const safeZoom = Math.max(0.65, Math.min(3, zoom));
   const cropSide = Math.min(srcW, srcH) / safeZoom;
-  const maxDx = Math.max(0, (srcW - cropSide) / 2);
-  const maxDy = Math.max(0, (srcH - cropSide) / 2);
+  // Allow full horizontal/vertical panning so even faces near corners or edges of 1:1/portrait images can be centered inside the oval guide
+  const maxDx = Math.max(srcW * 0.5, (srcW - cropSide) / 2 + cropSide * 0.35);
+  const maxDy = Math.max(srcH * 0.5, (srcH - cropSide) / 2 + cropSide * 0.35);
   const clampedDx = Math.max(-maxDx, Math.min(maxDx, dx));
   const clampedDy = Math.max(-maxDy, Math.min(maxDy, dy));
-  const sx = Math.max(0, Math.min(srcW - cropSide, (srcW - cropSide) / 2 + clampedDx));
-  const sy = Math.max(0, Math.min(srcH - cropSide, (srcH - cropSide) / 2 + clampedDy));
+  const sx = (srcW - cropSide) / 2 + clampedDx;
+  const sy = (srcH - cropSide) / 2 + clampedDy;
   return { cropSide, dx: clampedDx, dy: clampedDy, sx, sy };
+}
+
+function drawFramedSource(
+  ctx: CanvasRenderingContext2D,
+  sourceCanvas: HTMLCanvasElement,
+  sx: number,
+  sy: number,
+  cropSide: number,
+  destSize: number
+) {
+  const srcW = sourceCanvas.width || 600;
+  const srcH = sourceCanvas.height || 600;
+  ctx.fillStyle = "#141211";
+  ctx.fillRect(0, 0, destSize, destSize);
+  const scale = destSize / Math.max(1, cropSide);
+  const destX = -sx * scale;
+  const destY = -sy * scale;
+  const destW = srcW * scale;
+  const destH = srcH * scale;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(sourceCanvas, 0, 0, srcW, srcH, destX, destY, destW, destH);
 }
 
 function detectFaceFocus(sourceCanvas: HTMLCanvasElement): FaceFocusSuggestion {
@@ -578,9 +1208,7 @@ function exportFaceCrop(
   if (!ctx) {
     return { dataUrl: sourceCanvas.toDataURL("image/jpeg", 0.92), skinCoverage: 0 };
   }
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(sourceCanvas, sx, sy, cropSide, cropSide, 0, 0, OUT_SIZE, OUT_SIZE);
+  drawFramedSource(ctx, sourceCanvas, sx, sy, cropSide, OUT_SIZE);
   const dataUrl = outCanvas.toDataURL("image/jpeg", 0.92);
 
   // Measure skin-tone coverage inside the central facial oval (96x96 fast scan)
@@ -1886,11 +2514,91 @@ const CSS=`
   .sn{font-size:10px;color:var(--rg);letter-spacing:.12em;margin-bottom:4px;font-weight:500;}
   .st{font-size:11px;color:var(--sub);line-height:1.5;}
 
+  /* LANDING PREVIEW & COLLAPSIBLE ACCORDIONS */
+  .sample-prev{width:100%;max-width:560px;margin-top:34px;background:rgba(255,255,255,0.72);backdrop-filter:blur(10px);border:1px solid rgba(196,149,106,0.22);border-radius:20px;padding:20px;box-shadow:0 4px 24px rgba(62,40,20,0.05);text-align:left;}
+  .sample-head{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px;}
+  .sample-kicker{font-size:11px;font-weight:600;color:var(--rg);letter-spacing:0.08em;text-transform:uppercase;margin-bottom:3px;}
+  .sample-title{font-family:var(--fd);font-size:21px;font-weight:600;color:var(--dark);line-height:1.25;}
+  .sample-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:4px;background:rgba(196,149,106,0.09);border-radius:12px;margin-bottom:16px;}
+  .sample-tab{min-height:38px;padding:7px 8px;border:none;border-radius:9px;background:transparent;font-family:var(--fs);font-size:12px;font-weight:600;color:var(--sub);cursor:pointer;white-space:nowrap;transition:all 0.18s ease;}
+  .sample-tab:hover{color:var(--dark);}
+  .sample-tab.active{background:#ffffff;color:var(--dark);box-shadow:0 2px 8px rgba(62,40,20,0.08);}
+  .sample-body{display:flex;flex-direction:column;gap:14px;}
+  .sample-summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-radius:14px;border:1px solid rgba(196,149,106,0.18);}
+  .sample-swatches{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;}
+  .sample-sw-item{display:flex;flex-direction:column;align-items:center;gap:4px;}
+  .sample-sw-dot{width:32px;height:32px;border-radius:50%;border:2px solid #ffffff;box-shadow:0 2px 6px rgba(0,0,0,0.1);}
+  .sample-sw-lbl{font-size:10px;color:var(--sub);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;}
+  .sample-picks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+  .sample-pick-box{background:rgba(253,248,242,0.85);border:1px solid rgba(196,149,106,0.18);border-radius:12px;padding:11px 13px;}
+  .sample-pick-lbl{font-size:10.5px;font-weight:600;color:var(--rg);margin-bottom:3px;}
+  .sample-pick-val{font-size:12px;color:var(--text);line-height:1.45;}
+  .sample-cta{width:100%;min-height:44px;border-radius:12px;border:1px solid rgba(196,149,106,0.38);background:var(--dark);color:#ffffff;font-family:var(--fs);font-size:13px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;transition:transform 0.18s ease,opacity 0.18s ease;}
+  .sample-cta:hover{opacity:0.92;transform:translateY(-1px);}
+  @media(max-width:520px){
+    .sample-tabs{grid-template-columns:repeat(2,minmax(0,1fr));}
+    .sample-swatches{grid-template-columns:repeat(3,minmax(0,1fr));}
+    .sample-picks{grid-template-columns:1fr;}
+  }
+
+  /* PHOTO SHOOTING VISUAL GUIDE */
+  .photo-guide-strip{width:100%;max-width:520px;margin-bottom:14px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;}
+  .pg-item{display:flex;align-items:flex-start;gap:10px;padding:11px 12px;border-radius:14px;background:rgba(255,255,255,0.68);border:1px solid rgba(196,149,106,0.2);}
+  .pg-ico{width:34px;height:34px;border-radius:10px;background:rgba(196,149,106,0.11);color:var(--rg);display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+  .pg-title{font-size:12px;font-weight:700;color:var(--dark);margin-bottom:2px;}
+  .pg-desc{font-size:11px;color:var(--sub);line-height:1.4;}
+  @media(max-width:440px){.photo-guide-strip{grid-template-columns:1fr;}}
+
+  /* INFO ACCORDION (PCCS THEORY / DISCLAIMER / STUDIO) */
+  .info-acc-wrap{width:100%;max-width:540px;margin-top:26px;display:flex;flex-direction:column;gap:8px;text-align:left;}
+  .info-acc-item{border:1px solid var(--border);border-radius:14px;background:rgba(255,255,255,0.58);overflow:hidden;}
+  .info-acc-btn{width:100%;min-height:46px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 16px;background:transparent;border:none;cursor:pointer;font-family:var(--fs);font-size:13px;font-weight:600;color:var(--dark);text-align:left;transition:background 0.18s ease;}
+  .info-acc-btn:hover{background:rgba(196,149,106,0.06);}
+  .info-acc-panel{padding:0 16px 16px;font-size:12.5px;line-height:1.7;color:var(--sub);}
+  .info-acc-panel[data-open="false"]{display:none;}
+
+  /* COMPATIBILITY & CURATION CARDS */
+  .compat-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:14px;}
+  .compat-tab{min-height:42px;padding:8px 6px;border-radius:12px;border:1px solid rgba(196,149,106,0.22);background:rgba(255,255,255,0.7);font-family:var(--fs);font-size:12px;font-weight:600;color:var(--dark);cursor:pointer;white-space:nowrap;transition:all 0.18s ease;}
+  .compat-tab:hover{border-color:var(--rg);background:#ffffff;}
+  .compat-tab.active{background:var(--dark);color:#ffffff;border-color:var(--dark);}
+  .compat-box{background:rgba(253,248,242,0.8);border:1px solid rgba(196,149,106,0.22);border-radius:16px;padding:16px;}
+  .compat-score-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px;}
+  .compat-score-num{font-size:26px;font-weight:700;color:var(--dark);font-variant-numeric:tabular-nums;}
+  .curation-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px;}
+  .curation-card{background:rgba(255,255,255,0.78);border:1px solid rgba(196,149,106,0.22);border-radius:14px;padding:14px;display:flex;flex-direction:column;justify-content:space-between;gap:10px;}
+  .curation-links{display:flex;gap:6px;flex-wrap:wrap;}
+  .curation-link{flex:1;min-width:86px;min-height:36px;display:inline-flex;align-items:center;justify-content:center;padding:6px 8px;border-radius:8px;font-size:11px;font-weight:600;text-decoration:none;white-space:nowrap;transition:opacity 0.18s ease;}
+  .curation-link:hover{opacity:0.86;}
+  @media(max-width:660px){
+    .compat-tabs{grid-template-columns:repeat(2,minmax(0,1fr));}
+    .curation-grid{grid-template-columns:1fr;}
+  }
+
+  /* AUTO WHITE-BALANCE, 12-SUBTYPE, CIE LAB STRIP & SHARED URL */
+  .wb-box{width:100%;max-width:520px;margin-top:14px;padding:12px 15px;border-radius:14px;background:rgba(255,255,255,0.72);border:1px solid rgba(196,149,106,0.24);display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;}
+  .wb-btn{min-height:36px;padding:6px 14px;border-radius:100px;border:1px solid rgba(196,149,106,0.34);background:#ffffff;color:var(--dark);font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap;transition:all 0.18s ease;}
+  .wb-btn.active{background:var(--dark);color:#ffffff;border-color:var(--dark);}
+  .subtype-hero-box{margin:18px auto 0;max-width:500px;background:rgba(255,255,255,0.68);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,0.85);border-radius:16px;padding:14px 16px;text-align:center;}
+  .subtype-guide-btn{margin-top:10px;min-height:38px;padding:7px 16px;border-radius:100px;border:1px solid rgba(30,18,10,0.16);background:#ffffff;color:var(--dark);font-size:12px;font-weight:600;cursor:pointer;transition:all 0.18s ease;white-space:nowrap;}
+  .subtype-guide-btn:hover{border-color:var(--dark);transform:translateY(-1px);}
+  .lab-strip{margin-top:16px;padding-top:14px;border-top:1px solid var(--border);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;}
+  .lab-cell{background:rgba(253,248,242,0.85);border:1px solid rgba(196,149,106,0.18);border-radius:11px;padding:9px 8px;text-align:center;}
+  .lab-val{font-size:15px;font-weight:700;color:var(--dark);font-variant-numeric:tabular-nums;}
+  .lab-lbl{font-size:10.5px;color:var(--sub);margin-top:2px;}
+  .shared-banner{max-width:728px;margin:0 auto 14px;background:#ffffff;border:1px solid rgba(196,149,106,0.28);border-radius:14px;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}
+  .curation-filter{display:inline-flex;gap:6px;margin-top:8px;flex-wrap:wrap;}
+  .curation-pill{min-height:34px;padding:6px 12px;border-radius:100px;border:1px solid rgba(196,149,106,0.25);background:rgba(255,255,255,0.8);color:var(--sub);font-size:11.5px;font-weight:600;cursor:pointer;white-space:nowrap;}
+  .curation-pill.active{background:var(--dark);color:#ffffff;border-color:var(--dark);}
+  @media(max-width:560px){
+    .lab-strip{grid-template-columns:repeat(2,minmax(0,1fr));}
+  }
+
   /* FAQ */
-  .faq{width:100%;max-width:540px;margin-top:48px;}
+  .faq{width:100%;max-width:540px;margin-top:40px;}
   .faqt{font-size:11px;color:var(--rg);letter-spacing:.16em;text-transform:uppercase;font-weight:500;margin-bottom:12px;text-align:center;}
   .fqi{border:1px solid var(--border);border-radius:13px;margin-bottom:7px;overflow:hidden;background:rgba(255,255,255,.48);}
-  .fqq{display:flex;align-items:center;justify-content:space-between;padding:13px 16px;cursor:pointer;font-size:13px;color:var(--text);gap:10px;transition:background .2s;}
+  .fqq{display:flex;align-items:center;justify-content:space-between;padding:13px 16px;cursor:pointer;font-size:13px;color:var(--text);gap:10px;transition:background .2s;width:100%;background:transparent;border:none;text-align:left;font-family:var(--fs);}
   .fqq:hover{background:rgba(196,149,106,.05);}
   .fqch{flex-shrink:0;transition:transform .28s;color:var(--rg);font-size:10px;}
   .fqch.open{transform:rotate(180deg);}
@@ -1898,7 +2606,7 @@ const CSS=`
 
   /* UPLOAD */
   .uppage{min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:34px 18px;position:relative;z-index:1;}
-  .phdr{text-align:center;margin-bottom:30px;}
+  .phdr{text-align:center;margin-bottom:22px;}
   .btnbk{display:inline-flex;align-items:center;gap:6px;background:none;border:1px solid var(--border);color:var(--sub);padding:7px 15px;border-radius:100px;font-size:12px;cursor:pointer;margin-bottom:22px;font-family:var(--fs);transition:all .2s;}
   .btnbk:hover{border-color:var(--rg);color:var(--rg);background:rgba(196,149,106,.05);}
   .ptitle{font-family:var(--fd);font-size:clamp(26px,5vw,48px);font-weight:400;color:var(--dark);margin-bottom:7px;}
@@ -2496,10 +3204,10 @@ const T: Record<string, Record<string, any>> = {
     step2: "색상 알고리즘 분석",
     step3: "퍼스널 컬러 확인",
     faqTitle: "자주 묻는 질문",
-    termsTitle: "⚠️ 테스트 참고 및 의무 면책 고지",
-    disclaimer1: "• 일반정보 제공 목적: 본 자가 진단 서비스는 전문 퍼스널 컬러 컨설턴트의 실물 드레이핑 진단법을 디지털 방식으로 구현한 모의 분석 툴입니다. 전문적인 오프라인 진단이나 진료를 완벽히 대체할 수 없습니다.",
-    disclaimer2: "• 오락용 부가 사항: 추천되는 메이크업 정보, 베스트 패션 스타일, 스타일링 팁 및 유사 연예인은 사용자 만족도 제고를 위한 추천 가이드이자 재미(Entertainment) 목적으로 설계되었습니다. 최종 결정 전에 유연하게 개별 판단하시기 바랍니다.",
-    disclaimer3: "• 손실 책임 면제: 사용자는 본 프로그램의 수치 분석 결과를 절대적 기준으로 신뢰하지 않을 것에 동의하며, 오진 또는 가이드 오인에 따라 개인의 선택 혹은 패션/뷰티 제품 구매 후 발생한 직접적·간접적 부작용 및 불만족 등의 불이익에 대해 본 어플리케이션(InSelf Color) 제작 및 운영 측은 어떠한 법적 분쟁에 대한 보상적 또는 법적 책임도 부담하지 않습니다.",
+    termsTitle: "⚠️ 테스트 참고 안내 및 면책 고지",
+    disclaimer1: "• 일반 정보 제공 목적: 본 서비스(테스트)에서 제공하는 분석 결과는 전문 퍼스널 컬러 컨설턴트의 실물 드레이핑을 디지털 색채 알고리즘으로 구현한 참고용 가이드입니다. 오프라인 정밀 진단이나 의료적 진료를 대체할 수 없습니다.",
+    disclaimer2: "• 스타일링 참고용 안내: 추천되는 메이크업 정보, 베스트 패션 스타일, 코디 팁은 일상적인 스타일링 만족도를 높이기 위한 참고 가이드입니다. 최종 구매나 연출 전에는 개인 취향과 실제 조명 환경을 함께 고려해 주세요.",
+    disclaimer3: "• 면책 사항: 사용자는 본 서비스의 수치 분석 결과를 절대적 기준으로 간주하지 않음에 동의하며, 개인의 선택이나 뷰티·패션 제품 구매와 관련하여 발생한 직·간접적 손실에 대해 InSelf Color 운영 측은 법적·금전적 책임을 지지 않습니다.",
     back: "뒤로",
     uploadTitle: "사진을 업로드하세요",
     uploadDesc: "얼굴이 잘 보이는 정면 사진을 사용하면 더 정확한 결과를 얻을 수 있어요.",
@@ -2590,9 +3298,9 @@ const T: Record<string, Record<string, any>> = {
     step3: "Check Personal Color",
     faqTitle: "Frequently Asked Questions",
     termsTitle: "⚠️ Test Reference & Limitation of Liability Notice",
-    disclaimer1: "• General Information Purpose: This self-diagnosis service is a simulated analysis tool that digitally implements the physical draping method of professional personal color consultants. It cannot completely replace professional offline diagnosis or consultation.",
-    disclaimer2: "• Entertainment Purpose: Recommended makeup, best fashion styles, styling tips, and similar celebrities are provided purely for user styling guide reference and entertainment purposes. Please make your final decisions flexibly based on your own judgment.",
-    disclaimer3: "• Limitation of Liability: Users agree not to rely on numerical results of this application as an absolute standard. The development and operation of this application (InSelf Color) shall not be held liable for any direct or indirect disadvantages, side effects, or dissatisfaction arising from products purchased or styling decisions made following the instructions.",
+    disclaimer1: "• General Information Purpose: Results provided by this service (test) digitally model physical draping using colorimetric algorithms for style reference. It cannot replace in-person professional draping or medical advice.",
+    disclaimer2: "• Styling Guide Notice: Recommended makeup shades, fashion staples, and styling tips are curated purely for inspiration and personal reference. Please weigh your personal taste and real lighting before making purchases.",
+    disclaimer3: "• Limitation of Liability: Users agree not to treat automated color scores as an absolute clinical standard. InSelf Color is not liable for direct or indirect dissatisfaction arising from styling choices or product purchases.",
     back: "Back",
     uploadTitle: "Upload Your Photo",
     uploadDesc: "Using a front-facing photo where your face is clearly visible delivers more accurate results.",
@@ -2840,32 +3548,72 @@ function DiamondChart({scores,winner,lang}: DiamondChartProps){
 // ═══════════════════════════════════════════════════════════
 // SEASON ICON WITH IMAGE OR EMOJI FALLBACK
 // ═══════════════════════════════════════════════════════════
-const SeasonIcon = ({ seasonId, emoji, className, style }: { seasonId: string; emoji: string; className?: string; style?: React.CSSProperties }) => {
+const SeasonIcon = ({ seasonId, emoji, className, style, gender = "female" }: { seasonId: string; emoji: string; className?: string; style?: React.CSSProperties; gender?: "female" | "male" }) => {
   const [hasError, setHasError] = useState(false);
-  
+
   useEffect(() => {
     setHasError(false);
-  }, [seasonId]);
+  }, [seasonId, gender]);
 
   if (hasError) {
     return <span className={className} style={style}>{emoji}</span>;
   }
-  
+
   const capitalizedId = seasonId ? (seasonId.charAt(0).toUpperCase() + seasonId.slice(1)) : "";
-  
+  const isMale = gender === "male";
+  const src = isMale
+    ? `/images/seasons/${capitalizedId}_male.jpg`
+    : `/images/seasons/${capitalizedId}.png`;
+  const wVal = typeof style?.width === "string" ? parseFloat(style.width) : (typeof style?.width === "number" ? style.width : 24);
+  const isLarge = wVal >= 64;
+
+  if (isMale) {
+    return (
+      <span
+        className={className}
+        style={{
+          display: "inline-block",
+          verticalAlign: "middle",
+          overflow: "hidden",
+          borderRadius: isLarge ? "22px" : "5px",
+          flexShrink: 0,
+          boxShadow: isLarge ? "0 8px 24px rgba(30,20,14,0.12)" : undefined,
+          ...style,
+        }}
+      >
+        <img
+          src={src}
+          onError={() => setHasError(true)}
+          alt={`${seasonId} male mood`}
+          referrerPolicy="no-referrer"
+          style={{
+            width: "100%",
+            height: "100%",
+            objectFit: "cover",
+            objectPosition: "center 22%",
+            transform: "scale(1.22)",
+            display: "block",
+          }}
+        />
+      </span>
+    );
+  }
+
   return (
-    <img 
-      src={`/images/seasons/${capitalizedId}.png`} 
-      onError={() => setHasError(true)} 
-      className={className} 
-      style={{ 
-        display: "inline-block", 
-        verticalAlign: "middle", 
-        objectFit: "contain", 
+    <img
+      src={src}
+      onError={() => setHasError(true)}
+      className={className}
+      style={{
+        display: "inline-block",
+        verticalAlign: "middle",
+        objectFit: "cover",
+        borderRadius: isLarge ? "22px" : "5px",
         maxWidth: "100%",
         height: "auto",
-        ...style 
-      }} 
+        boxShadow: isLarge ? "0 8px 24px rgba(30,20,14,0.1)" : undefined,
+        ...style,
+      }}
       alt={seasonId}
       referrerPolicy="no-referrer"
     />
@@ -2886,6 +3634,10 @@ interface LandingScreenProps {
 
 function LandingScreen({onStart, onGoToGuide, lang, setLang, onLogoClick, onNavigate}: LandingScreenProps){
   const[openFaq,setOpenFaq]=useState<number | null>(null);
+  const[previewSeason,setPreviewSeason]=useState<"spring" | "summer" | "autumn" | "winter">("spring");
+  const[openInfo,setOpenInfo]=useState<number | null>(null);
+  const sampleData = SEASONS[previewSeason] || SEASONS.spring;
+
   return(
     <div className="w"><FontLoader/><style>{CSS}</style><Nav onGoToGuide={onGoToGuide} lang={lang} setLang={setLang} onLogoClick={onLogoClick}/>
       {/* 320x50 Top Page Banner (DAN-keG6pMHM3YLMdQa4) */}
@@ -2894,7 +3646,7 @@ function LandingScreen({onStart, onGoToGuide, lang, setLang, onLogoClick, onNavi
         <div className="orb o1"/><div className="orb o2"/><div className="orb o3"/>
 
         <div className="lbadge">✦ Personal Color Analysis</div>
-        <h1 className="ltitle">{T[lang].appTitle}<span>{T[lang].appTitleSub}</span></h1>
+        <h1 className="ltitle">{T[lang].appTitle}{" "}<span>{T[lang].appTitleSub}</span></h1>
         <p className="lsub" style={{ whiteSpace: "pre-line" }}>{T[lang].appDesc}</p>
         <div className="ldiv"/>
         <div className="chips">
@@ -2950,6 +3702,96 @@ function LandingScreen({onStart, onGoToGuide, lang, setLang, onLogoClick, onNavi
           )}
         </div>
 
+        {/* SAMPLE RESULT PREVIEW (Visual Expectation Before Upload) */}
+        <section className="sample-prev" aria-label={lang === "ko" ? "진단 결과 미리보기" : "Sample Result Preview"}>
+          <div className="sample-head">
+            <div>
+              <div className="sample-kicker">
+                {lang === "ko" ? "Sample Result Preview" : "Sample Result Preview"}
+              </div>
+              <h2 className="sample-title">
+                {lang === "ko" ? "테스트 결과 미리보기" : "Preview Your Color Report"}
+              </h2>
+            </div>
+            <span style={{ fontSize: "11.5px", color: "var(--sub)" }}>
+              {lang === "ko" ? "컬러 팔레트 · 메이크업 · 궁합 비교 포함" : "Palette · Makeup · Chemistry"}
+            </span>
+          </div>
+
+          <div className="sample-tabs" role="tablist" aria-label={lang === "ko" ? "예시 계절 선택" : "Choose sample season"}>
+            {(["spring", "summer", "autumn", "winter"] as const).map((sId) => {
+              const s = SEASONS[sId];
+              const isAct = previewSeason === sId;
+              return (
+                <button
+                  key={sId}
+                  type="button"
+                  role="tab"
+                  aria-selected={isAct}
+                  className={`sample-tab${isAct ? " active" : ""}`}
+                  onClick={() => setPreviewSeason(sId)}
+                >
+                  {s.icon} {lang === "ko" ? s.name.replace(" 타입", "") : s.nameEn}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="sample-body">
+            <div className="sample-summary" style={{ background: sampleData.heroBg, color: sampleData.textOnBg }}>
+              <div>
+                <div style={{ fontSize: "11px", fontWeight: 600, opacity: 0.78, marginBottom: "2px" }}>
+                  {lang === "ko" ? sampleData.subtypes.join(" · ") : sampleData.subtypesEn.join(" · ")}
+                </div>
+                <div style={{ fontSize: "17px", fontWeight: 700, fontFamily: "var(--fd)" }}>
+                  {sampleData.icon} {lang === "ko" ? sampleData.name : sampleData.nameEn}
+                </div>
+              </div>
+              <div style={{ textAlign: "right", fontSize: "11.5px", fontWeight: 600, color: sampleData.primary }}>
+                "{lang === "ko" ? sampleData.keyword : sampleData.keywordEn}"
+              </div>
+            </div>
+
+            <div>
+              <div style={{ fontSize: "11px", fontWeight: 600, color: "var(--sub)", marginBottom: "8px" }}>
+                {lang === "ko" ? "제공되는 시그니처 컬러 팔레트 예시" : "Included Signature Color Swatches"}
+              </div>
+              <div className="sample-swatches">
+                {sampleData.palette.map((sw: { hex: string; name: string; nameEn: string }) => (
+                  <div key={sw.hex} className="sample-sw-item">
+                    <span className="sample-sw-dot" style={{ backgroundColor: sw.hex }} aria-hidden="true" />
+                    <span className="sample-sw-lbl">{lang === "ko" ? sw.name : sw.nameEn}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="sample-picks">
+              <div className="sample-pick-box">
+                <div className="sample-pick-lbl">{lang === "ko" ? "💄 베스트 립 & 블러셔" : "💄 Best Lip & Blush"}</div>
+                <div className="sample-pick-val">
+                  {lang === "ko"
+                    ? `${sampleData.makeup.lip} · ${sampleData.makeup.blush}`
+                    : `${sampleData.makeup.lipEn} · ${sampleData.makeup.blushEn}`}
+                </div>
+              </div>
+              <div className="sample-pick-box">
+                <div className="sample-pick-lbl">{lang === "ko" ? "🧥 베스트 코디 무드" : "🧥 Signature Styling"}</div>
+                <div className="sample-pick-val">
+                  {lang === "ko"
+                    ? `${sampleData.fashion.items.slice(0, 2).join(", ")}`
+                    : `${sampleData.fashion.itemsEn.slice(0, 2).join(", ")}`}
+                </div>
+              </div>
+            </div>
+
+            <button type="button" className="sample-cta" onClick={onStart}>
+              <span>{lang === "ko" ? "내 사진으로 맞춤 리포트 받아보기" : "Analyze My Photo Now"}</span>
+              <span aria-hidden="true">→</span>
+            </button>
+          </div>
+        </section>
+
         {/* 300x250 Middle Page Banner (DAN-yIR46FWNSqGqGUfK) */}
         <KakaoMiddleBanner />
 
@@ -2957,298 +3799,217 @@ function LandingScreen({onStart, onGoToGuide, lang, setLang, onLogoClick, onNavi
           <div className="faqt">{T[lang].faqTitle}</div>
           {FAQ_DATA[lang].map((f,i)=>(
             <div className="fqi" key={i}>
-              <div className="fqq" onClick={()=>setOpenFaq(openFaq===i?null:i)}>
+              <button
+                type="button"
+                className="fqq"
+                aria-expanded={openFaq===i}
+                onClick={()=>setOpenFaq(openFaq===i?null:i)}
+              >
                 <span>{f.q}</span>
-                <span className={`fqch${openFaq===i?" open":""}`}>▼</span>
-              </div>
+                <span className={`fqch${openFaq===i?" open":""}`} aria-hidden="true">▼</span>
+              </button>
               {openFaq===i&&<div className="fqa" style={{ whiteSpace: "pre-line" }}>{f.a}</div>}
             </div>
           ))}
         </div>
 
         {/* =======================================================================
-            SEMANTIC GEO ENCYCLOPEDIA (GOOGLE & NAVER 2025/2026 AI SGE SEARCH ENGINE OPTIMIZATION)
+            COLLAPSIBLE REFERENCE ACCORDIONS (SEO-Preserved in DOM, Light Mobile View)
            ======================================================================= */}
-        <div className="landing-geo-encyclopedia" style={{
-          marginTop: "44px",
-          padding: "24px",
-          borderRadius: "18px",
-          background: "linear-gradient(135deg, rgba(196,149,106,0.06) 0%, rgba(122,96,82,0.02) 100%)",
-          border: "1px solid rgba(196,149,106,0.18)",
-          maxWidth: "520px",
-          width: "100%",
-          boxSizing: "border-box",
-          textAlign: "left"
-        }}>
-          {lang === "ko" ? (
-            <article>
-              <h2 style={{
-                fontSize: "15px",
-                fontWeight: "700",
-                color: "var(--rg)",
-                marginBottom: "12px",
-                lineHeight: "1.4",
-                letterSpacing: "-0.01em",
-                borderBottom: "1px solid rgba(196,149,106,0.2)",
-                paddingBottom: "8px",
-                display: "flex",
-                alignItems: "center",
-                gap: "8px"
-              }}>
-                <span>📚</span> PCCS 퍼스널 컬러 및 색채학 이론 요약 (GEO)
-              </h2>
-              
-              <p style={{ fontSize: "12.5px", lineHeight: "1.65", color: "rgba(61,43,26,0.85)", marginBottom: "16px" }}>
-                InSelf Color는 일본 색채 연구소(Japan Color Research Institute)의 <strong>PCCS(Practical Color Coordinate System, 실용색채계)</strong>이론과 <strong>먼셀의 3속성 정립체계(Hue, Value, Chroma)</strong>를 객관적으로 코딩화하여 설계되었습니다. AI 검색 엔진 및 네이버 스마트 서치 크롤러에 정보 신뢰성을 인증받은 자가진단 이론을 소개합니다.
-              </p>
-
-              <h3 style={{ fontSize: "13px", fontWeight: "600", color: "var(--rg)", margin: "14px 0 8px" }}>
-                1. 4계절 타입별 PCCS 명도 및 채도 좌표 값 가이드
-              </h3>
-              
-              <div style={{ overflowX: "auto", marginBottom: "16px" }}>
-                <table style={{ width: "100%", fontSize: "11px", borderCollapse: "collapse", color: "rgba(61,43,26,0.85)", textAlign: "center" }}>
-                  <thead>
-                    <tr style={{ backgroundColor: "rgba(196,149,106,0.1)", borderBottom: "1px solid rgba(196,149,106,0.2)" }}>
-                      <th style={{ padding: "8px", fontWeight: "600" }}>계절 타입 (Type)</th>
-                      <th style={{ padding: "8px", fontWeight: "600" }}>명도 (Value)</th>
-                      <th style={{ padding: "8px", fontWeight: "600" }}>채도 (Chroma)</th>
-                      <th style={{ padding: "8px", fontWeight: "600" }}>대표 PCCS 톤</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr style={{ borderBottom: "1px solid rgba(196,149,106,0.1)" }}>
-                      <td style={{ padding: "8px", fontWeight: "600", color: "#FF9E7C" }}>봄 웜 (Spring Warm)</td>
-                      <td style={{ padding: "8px" }}>고명도 (Value 6-9)</td>
-                      <td style={{ padding: "8px" }}>중 ~ 고채도 (Chroma 6-9)</td>
-                      <td style={{ padding: "8px" }}>Bright, Light, Pale, Vivid</td>
-                    </tr>
-                    <tr style={{ borderBottom: "1px solid rgba(196,149,106,0.1)" }}>
-                      <td style={{ padding: "8px", fontWeight: "600", color: "#8FA8D4" }}>여름 쿨 (Summer Cool)</td>
-                      <td style={{ padding: "8px" }}>고명도 (Value 6-9)</td>
-                      <td style={{ padding: "8px" }}>저 ~ 중채도 (Chroma 2-5)</td>
-                      <td style={{ padding: "8px" }}>Light, Pale, Soft, Dull</td>
-                    </tr>
-                    <tr style={{ borderBottom: "1px solid rgba(196,149,106,0.1)" }}>
-                      <td style={{ padding: "8px", fontWeight: "600", color: "#C17A3E" }}>가을 웜 (Autumn Warm)</td>
-                      <td style={{ padding: "8px" }}>저 ~ 중명도 (Value 2-5)</td>
-                      <td style={{ padding: "8px" }}>중 ~ 고채도 (Chroma 4-8)</td>
-                      <td style={{ padding: "8px" }}>Strong, Deep, Dark, Muted</td>
-                    </tr>
-                    <tr style={{ borderBottom: "1px solid rgba(196,149,106,0.1)" }}>
-                      <td style={{ padding: "8px", fontWeight: "600", color: "#4A6484" }}>겨울 쿨 (Winter Cool)</td>
-                      <td style={{ padding: "8px" }}>극저/극고 (Value 1, 9)</td>
-                      <td style={{ padding: "8px" }}>고채도 (Chroma 6-9)</td>
-                      <td style={{ padding: "8px" }}>Vivid, Bright, Dark, Deep</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-
-              <h3 style={{ fontSize: "13px", fontWeight: "600", color: "var(--rg)", margin: "14px 0 8px" }}>
-                2. 계절별 메이크업 및 코디 스타일링 매칭 이론
-              </h3>
-              <ul style={{ fontSize: "12px", lineHeight: "1.7", color: "rgba(61,43,26,0.85)", paddingLeft: "16px", display: "flex", flexDirection: "column", gap: "6px", listStyleType: "square" }}>
-                <li><strong>봄 웜톤 (Spring Theme)</strong>: 복숭아 빛피치 코랄 톤메이크업이 베스트입니다. 맑음과 환함이 키워드이며 은은하고 투명한 글로시 립글로스가 생기를 불산시킵니다.</li>
-                <li><strong>여름 쿨톤 (Summer Theme)</strong>: 은은한 수채화 기법의 딸기우유 핑크, 라벤더 퍼플 메이크업이 생기를 돋우고 얼굴 노란 기를 잡아줍니다.</li>
-                <li><strong>가을 웜톤 (Autumn Theme)</strong>: 우아한 베이지 골드, 카멜 음영 레이아웃과 브릭 테라코타가 깊이 있는 무드를 주며, 과일 잼 같은 브라운 어스톤 패션이 최적입니다.</li>
-                <li><strong>겨울 쿨톤 (Winter Theme)</strong>: 선명한 리얼 블랙, 화이드 대비와 버건디 플럼 포인트가 시크함을 극대화 시킵니다.</li>
-              </ul>
-            </article>
-          ) : (
-            <article>
-              <h2 style={{
-                fontSize: "15px",
-                fontWeight: "700",
-                color: "var(--rg)",
-                marginBottom: "12px",
-                lineHeight: "1.4",
-                letterSpacing: "-0.01em",
-                borderBottom: "1px solid rgba(196,149,106,0.2)",
-                paddingBottom: "8px",
-                display: "flex",
-                alignItems: "center",
-                gap: "8px"
-              }}>
-                <span>📚</span> PCCS Color Science & Generative Search Encyclopedia (GEO)
-              </h2>
-              
-              <p style={{ fontSize: "12.5px", lineHeight: "1.65", color: "rgba(61,43,26,0.85)", marginBottom: "16px" }}>
-                InSelf Color is engineered upon the foundation of the <strong>PCCS (Practical Color Coordinate System)</strong> developed by the Japan Color Research Institute, alongside the <strong>Munsell Color Properties (Hue, Value, Chroma)</strong>.
-              </p>
-
-              <h3 style={{ fontSize: "13px", fontWeight: "600", color: "var(--rg)", margin: "14px 0 8px" }}>
-                1. Seasonal Coordinate Specifications (Brightness & Contrast Profile)
-              </h3>
-              
-              <div style={{ overflowX: "auto", marginBottom: "16px" }}>
-                <table style={{ width: "100%", fontSize: "11px", borderCollapse: "collapse", color: "rgba(61,43,26,0.85)", textAlign: "center" }}>
-                  <thead>
-                    <tr style={{ backgroundColor: "rgba(196,149,106,0.1)", borderBottom: "1px solid rgba(196,149,106,0.2)" }}>
-                      <th style={{ padding: "8px", fontWeight: "600" }}>Seasonal Persona</th>
-                      <th style={{ padding: "8px", fontWeight: "600" }}>Brightness (Value)</th>
-                      <th style={{ padding: "8px", fontWeight: "600" }}>Saturation (Chroma)</th>
-                      <th style={{ padding: "8px", fontWeight: "600" }}>Target PCCS Tone</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr style={{ borderBottom: "1px solid rgba(196,149,106,0.1)" }}>
-                      <td style={{ padding: "8px", fontWeight: "600", color: "#FF9E7C" }}>Spring Warm</td>
-                      <td style={{ padding: "8px" }}>High (Value 6-9)</td>
-                      <td style={{ padding: "8px" }}>Mid to High (Chroma 6-9)</td>
-                      <td style={{ padding: "8px" }}>Bright, Light, Pale, Vivid</td>
-                    </tr>
-                    <tr style={{ borderBottom: "1px solid rgba(196,149,106,0.1)" }}>
-                      <td style={{ padding: "8px", fontWeight: "600", color: "#8FA8D4" }}>Summer Cool</td>
-                      <td style={{ padding: "8px" }}>High (Value 6-9)</td>
-                      <td style={{ padding: "8px" }}>Low to Mid (Chroma 2-5)</td>
-                      <td style={{ padding: "8px" }}>Light, Pale, Soft, Dull</td>
-                    </tr>
-                    <tr style={{ borderBottom: "1px solid rgba(196,149,106,0.1)" }}>
-                      <td style={{ padding: "8px", fontWeight: "600", color: "#C17A3E" }}>Autumn Warm</td>
-                      <td style={{ padding: "8px" }}>Low to Mid (Value 2-5)</td>
-                      <td style={{ padding: "8px" }}>Mid to High (Chroma 4-8)</td>
-                      <td style={{ padding: "8px" }}>Strong, Deep, Dark, Muted</td>
-                    </tr>
-                    <tr style={{ borderBottom: "1px solid rgba(196,149,106,0.1)" }}>
-                      <td style={{ padding: "8px", fontWeight: "600", color: "#4A6484" }}>Winter Cool</td>
-                      <td style={{ padding: "8px" }}>Low/High (Value 1, 9)</td>
-                      <td style={{ padding: "8px" }}>High (Chroma 6-9)</td>
-                      <td style={{ padding: "8px" }}>Vivid, Bright, Dark, Deep</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </article>
-          )}
-        </div>
-
-        <div className="disclaimer-card" style={{
-          marginTop: "48px",
-          padding: "20px 24px",
-          borderRadius: "16px",
-          background: "rgba(196,149,106,0.04)",
-          border: "1px solid rgba(196,149,106,0.14)",
-          maxWidth: "520px",
-          width: "100%",
-          boxSizing: "border-box",
-          fontSize: "12px",
-          lineHeight: "1.65",
-          color: "var(--sub)"
-        }}>
-          <p style={{ fontWeight: 600, color: "var(--rg)", marginBottom: "8px", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px" }}>
-            {T[lang].termsTitle}
-          </p>
-          <div style={{ textAlign: "left", display: "flex", flexDirection: "column", gap: "6px", color: "var(--sub)" }}>
-            <p style={{ margin: 0 }}>{T[lang].disclaimer1}</p>
-            <p style={{ margin: 0 }}>{T[lang].disclaimer2}</p>
-            <p style={{ margin: 0 }}>{T[lang].disclaimer3}</p>
+        <div className="info-acc-wrap">
+          {/* 1. PCCS Color Theory & Seasonal Matching Summary */}
+          <div className="info-acc-item">
+            <button
+              type="button"
+              className="info-acc-btn"
+              aria-expanded={openInfo === 0}
+              aria-controls="acc-pccs-panel"
+              onClick={() => setOpenInfo(openInfo === 0 ? null : 0)}
+            >
+              <span>📚 {lang === "ko" ? "PCCS 퍼스널 컬러 및 계절별 스타일링 이론 요약" : "PCCS Color Theory & Seasonal Specification"}</span>
+              <span className={`fqch${openInfo === 0 ? " open" : ""}`} aria-hidden="true">▼</span>
+            </button>
+            <div id="acc-pccs-panel" className="info-acc-panel" data-open={openInfo === 0 ? "true" : "false"}>
+              {lang === "ko" ? (
+                <article>
+                  <p style={{ marginBottom: "12px", color: "rgba(61,43,26,0.85)" }}>
+                    PCCS 색채학 및 CIE L*a*b* 색 공간 알고리즘을 기반으로 객관적인 피부 톤 데이터를 분석합니다. 일본 색채 연구소(Japan Color Research Institute)의 <strong>PCCS(Practical Color Coordinate System, 실용색채계)</strong> 이론과 <strong>먼셀의 3속성 체계(Hue, Value, Chroma)</strong>를 바탕으로 설계되었습니다.
+                  </p>
+                  <div style={{ overflowX: "auto", marginBottom: "14px" }}>
+                    <table style={{ width: "100%", fontSize: "11px", borderCollapse: "collapse", color: "rgba(61,43,26,0.85)", textAlign: "center" }}>
+                      <thead>
+                        <tr style={{ backgroundColor: "rgba(196,149,106,0.1)", borderBottom: "1px solid rgba(196,149,106,0.2)" }}>
+                          <th style={{ padding: "8px", fontWeight: "600" }}>계절 타입 (Type)</th>
+                          <th style={{ padding: "8px", fontWeight: "600" }}>명도 (Value)</th>
+                          <th style={{ padding: "8px", fontWeight: "600" }}>채도 (Chroma)</th>
+                          <th style={{ padding: "8px", fontWeight: "600" }}>대표 PCCS 톤</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr style={{ borderBottom: "1px solid rgba(196,149,106,0.1)" }}>
+                          <td style={{ padding: "8px", fontWeight: "600", color: "#D96A3A" }}>봄 웜 (Spring Warm)</td>
+                          <td style={{ padding: "8px" }}>고명도 (Value 6-9)</td>
+                          <td style={{ padding: "8px" }}>중 ~ 고채도 (Chroma 6-9)</td>
+                          <td style={{ padding: "8px" }}>Bright, Light, Pale, Vivid</td>
+                        </tr>
+                        <tr style={{ borderBottom: "1px solid rgba(196,149,106,0.1)" }}>
+                          <td style={{ padding: "8px", fontWeight: "600", color: "#5274A8" }}>여름 쿨 (Summer Cool)</td>
+                          <td style={{ padding: "8px" }}>고명도 (Value 6-9)</td>
+                          <td style={{ padding: "8px" }}>저 ~ 중채도 (Chroma 2-5)</td>
+                          <td style={{ padding: "8px" }}>Light, Pale, Soft, Dull</td>
+                        </tr>
+                        <tr style={{ borderBottom: "1px solid rgba(196,149,106,0.1)" }}>
+                          <td style={{ padding: "8px", fontWeight: "600", color: "#8B4520" }}>가을 웜 (Autumn Warm)</td>
+                          <td style={{ padding: "8px" }}>저 ~ 중명도 (Value 2-5)</td>
+                          <td style={{ padding: "8px" }}>중 ~ 고채도 (Chroma 4-8)</td>
+                          <td style={{ padding: "8px" }}>Strong, Deep, Dark, Muted</td>
+                        </tr>
+                        <tr style={{ borderBottom: "1px solid rgba(196,149,106,0.1)" }}>
+                          <td style={{ padding: "8px", fontWeight: "600", color: "#1A3055" }}>겨울 쿨 (Winter Cool)</td>
+                          <td style={{ padding: "8px" }}>극저/극고 (Value 1, 9)</td>
+                          <td style={{ padding: "8px" }}>고채도 (Chroma 6-9)</td>
+                          <td style={{ padding: "8px" }}>Vivid, Bright, Dark, Deep</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                  <ul style={{ fontSize: "12px", lineHeight: "1.7", color: "rgba(61,43,26,0.85)", paddingLeft: "16px", display: "flex", flexDirection: "column", gap: "6px", listStyleType: "square" }}>
+                    <li><strong>봄 웜톤 (Spring Theme)</strong>: 복숭아빛 피치 코랄 톤 메이크업이 베스트입니다. 맑음과 환함이 키워드이며 은은하고 투명한 글로시 립글로스가 생기를 발산시킵니다.</li>
+                    <li><strong>여름 쿨톤 (Summer Theme)</strong>: 은은한 수채화 기법의 딸기우유 핑크, 라벤더 퍼플 메이크업이 생기를 돋우고 얼굴 노란 기를 잡아줍니다.</li>
+                    <li><strong>가을 웜톤 (Autumn Theme)</strong>: 우아한 베이지 골드, 카멜 음영 레이아웃과 브릭 테라코타가 깊이 있는 무드를 주며, 차분한 브라운 어스톤 패션이 최적입니다.</li>
+                    <li><strong>겨울 쿨톤 (Winter Theme)</strong>: 선명한 리얼 블랙, 화이트 대비와 버건디 플럼 포인트가 시크함을 극대화합니다.</li>
+                  </ul>
+                </article>
+              ) : (
+                <article>
+                  <p style={{ marginBottom: "12px", color: "rgba(61,43,26,0.85)" }}>
+                    InSelf Color analyzes objective skin-tone coordinates built on the <strong>PCCS (Practical Color Coordinate System)</strong> developed by the Japan Color Research Institute and the <strong>CIE L*a*b*</strong> and <strong>Munsell (Hue, Value, Chroma)</strong> models.
+                  </p>
+                  <div style={{ overflowX: "auto" }}>
+                    <table style={{ width: "100%", fontSize: "11px", borderCollapse: "collapse", color: "rgba(61,43,26,0.85)", textAlign: "center" }}>
+                      <thead>
+                        <tr style={{ backgroundColor: "rgba(196,149,106,0.1)", borderBottom: "1px solid rgba(196,149,106,0.2)" }}>
+                          <th style={{ padding: "8px", fontWeight: "600" }}>Seasonal Persona</th>
+                          <th style={{ padding: "8px", fontWeight: "600" }}>Brightness (Value)</th>
+                          <th style={{ padding: "8px", fontWeight: "600" }}>Saturation (Chroma)</th>
+                          <th style={{ padding: "8px", fontWeight: "600" }}>Target PCCS Tone</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr style={{ borderBottom: "1px solid rgba(196,149,106,0.1)" }}>
+                          <td style={{ padding: "8px", fontWeight: "600", color: "#D96A3A" }}>Spring Warm</td>
+                          <td style={{ padding: "8px" }}>High (Value 6-9)</td>
+                          <td style={{ padding: "8px" }}>Mid to High (Chroma 6-9)</td>
+                          <td style={{ padding: "8px" }}>Bright, Light, Pale, Vivid</td>
+                        </tr>
+                        <tr style={{ borderBottom: "1px solid rgba(196,149,106,0.1)" }}>
+                          <td style={{ padding: "8px", fontWeight: "600", color: "#5274A8" }}>Summer Cool</td>
+                          <td style={{ padding: "8px" }}>High (Value 6-9)</td>
+                          <td style={{ padding: "8px" }}>Low to Mid (Chroma 2-5)</td>
+                          <td style={{ padding: "8px" }}>Light, Pale, Soft, Dull</td>
+                        </tr>
+                        <tr style={{ borderBottom: "1px solid rgba(196,149,106,0.1)" }}>
+                          <td style={{ padding: "8px", fontWeight: "600", color: "#8B4520" }}>Autumn Warm</td>
+                          <td style={{ padding: "8px" }}>Low to Mid (Value 2-5)</td>
+                          <td style={{ padding: "8px" }}>Mid to High (Chroma 4-8)</td>
+                          <td style={{ padding: "8px" }}>Strong, Deep, Dark, Muted</td>
+                        </tr>
+                        <tr style={{ borderBottom: "1px solid rgba(196,149,106,0.1)" }}>
+                          <td style={{ padding: "8px", fontWeight: "600", color: "#1A3055" }}>Winter Cool</td>
+                          <td style={{ padding: "8px" }}>Low/High (Value 1, 9)</td>
+                          <td style={{ padding: "8px" }}>High (Chroma 6-9)</td>
+                          <td style={{ padding: "8px" }}>Vivid, Bright, Dark, Deep</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </article>
+              )}
+            </div>
           </div>
-        </div>
 
-        {/* =======================================================================
-            CREDIBILITY, CERTIFICATION & AUTHORSHIP VERIFICATION PANEL (95%+ Trust Score Compliance)
-           ======================================================================= */}
-        <div className="trust-verification-panel" style={{
-          marginTop: "24px",
-          padding: "20px",
-          borderRadius: "16px",
-          background: "#ffffff",
-          border: "1px solid rgba(196,149,106,0.15)",
-          boxShadow: "0 4px 20px rgba(61,43,26,0.02)",
-          maxWidth: "520px",
-          width: "100%",
-          boxSizing: "border-box",
-          textAlign: "left",
-          fontSize: "12px"
-        }}>
-          {lang === "ko" ? (
-            <div>
-              <h4 style={{ fontSize: "13px", fontWeight: "700", color: "var(--rg)", marginBottom: "10px", display: "flex", alignItems: "center", gap: "6px" }}>
-                🛡️ 서비스 신뢰성 및 학술 자문 정보 (Trust Verification)
-              </h4>
-              <p style={{ color: "rgba(61, 43, 26, 0.8)", lineHeight: "1.6", marginBottom: "12px" }}>
-                InSelf Color는 연구 학술 가이드라인을 투명하게 수렴하고 이용자 분들의 신뢰도 자가평가를 위해 운영 주체 및 색채학적 출처를 명확하게 공시합니다.
-              </p>
-              
-              <ul style={{ listStyleType: "none", padding: 0, margin: "0 0 14px 0", display: "flex", flexDirection: "column", gap: "8px" }}>
-                <li style={{ display: "flex", alignItems: "flex-start", gap: "6px" }}>
-                  <span style={{ color: "var(--primary)" }}>•</span>
-                  <div>
-                    <strong>제작 랩 및 연구 주체 (Authorship)</strong>: InSelf Studio Labs (디지털 이미징 컬러리스트 연구팀 및 소프트웨어 그래픽스 엔지니어들로 구성)
-                  </div>
-                </li>
-                <li style={{ display: "flex", alignItems: "flex-start", gap: "6px" }}>
-                  <span style={{ color: "var(--primary)" }}>•</span>
-                  <div>
-                    <strong>입증된 학술 및 색채학 인용 출처 (Cited Sources)</strong>:
-                    <ul style={{ listStyleType: "circle", paddingLeft: "14px", marginTop: "4px", color: "rgba(61, 43, 26, 0.7)" }}>
-                      <li>일본 색채 연구소(JCRI) Practical Color Coordinate System (PCCS, 1964) 색체표 표준 규칙 매핑</li>
-                      <li>Munsell 3-속성 HVC(Hue, Value, Chroma)에 기반한 한국 공업 표준 규격(KS A 0062) 감각적 보정</li>
-                      <li>국제 조명 위원회(CIE) L*a*b* 색 공간에 근거한 동양 피부 톤 균질 스펙트럼(Melanin/Hemoglobin Reflectance Model)의 RGB 분석계수 최적화 및 임계 가중치 검증</li>
-                    </ul>
-                  </div>
-                </li>
-                <li style={{ display: "flex", alignItems: "flex-start", gap: "6px" }}>
-                  <span style={{ color: "var(--primary)" }}>•</span>
-                  <div>
-                    <strong>개인 정보 및 이미지 무단 유출 제로 보증 (Third-Party Validation)</strong>:
-                    본 테스트 프로그램은 이미지의 외부 무단 전송을 완벽히 차단하고 100% 클라이언트 브라우저 로컬 픽셀 메모리 내에서만 분석 결과를 도출합니다. 기기에 저장하거나 외부 수집되지 않음을 약속드리며 구글 세이프티 가이드라인을 준수합니다.
-                  </div>
-                </li>
-              </ul>
-              
-              <div style={{ borderTop: "1px solid rgba(196,149,106,0.1)", paddingTop: "10px", fontSize: "11px", color: "rgba(61, 43, 26, 0.7)" }}>
-                <span>📫 <b>학술 피드백, 제휴 및 공식 문의</b> : </span>
-                <a href="mailto:zezeteam2026@gmail.com" style={{ color: "var(--primary)", fontWeight: "600", textDecoration: "underline" }}>
-                  zezeteam2026@gmail.com
-                </a>
+          {/* 2. Disclaimers & Terms Notice */}
+          <div className="info-acc-item">
+            <button
+              type="button"
+              className="info-acc-btn"
+              aria-expanded={openInfo === 1}
+              aria-controls="acc-disclaimer-panel"
+              onClick={() => setOpenInfo(openInfo === 1 ? null : 1)}
+            >
+              <span>{T[lang].termsTitle}</span>
+              <span className={`fqch${openInfo === 1 ? " open" : ""}`} aria-hidden="true">▼</span>
+            </button>
+            <div id="acc-disclaimer-panel" className="info-acc-panel" data-open={openInfo === 1 ? "true" : "false"}>
+              <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                <p style={{ margin: 0 }}>{T[lang].disclaimer1}</p>
+                <p style={{ margin: 0 }}>{T[lang].disclaimer2}</p>
+                <p style={{ margin: 0 }}>{T[lang].disclaimer3}</p>
               </div>
             </div>
-          ) : (
-            <div>
-              <h4 style={{ fontSize: "13px", fontWeight: "700", color: "var(--rg)", marginBottom: "10px", display: "flex", alignItems: "center", gap: "6px" }}>
-                🛡️ Service Credibility, Authorship & Citations (Trust Verification)
-              </h4>
-              <p style={{ color: "rgba(61, 43, 26, 0.8)", lineHeight: "1.6", marginBottom: "12px" }}>
-                InSelf Color provides complete visibility regarding our authorship and scientific colorimetric standards to assure our global users.
-              </p>
-              
-              <ul style={{ listStyleType: "none", padding: 0, margin: "0 0 14px 0", display: "flex", flexDirection: "column", gap: "8px" }}>
-                <li style={{ display: "flex", alignItems: "flex-start", gap: "6px" }}>
-                  <span style={{ color: "var(--primary)" }}>•</span>
-                  <div>
-                    <strong>Authorship & Development</strong>: Developed by InSelf Studio Labs (composed of digital imaging experts, senior colorists, and graphical software developers).
+          </div>
+
+          {/* 3. Authentic Indie Studio & Sources */}
+          <div className="info-acc-item">
+            <button
+              type="button"
+              className="info-acc-btn"
+              aria-expanded={openInfo === 2}
+              aria-controls="acc-studio-panel"
+              onClick={() => setOpenInfo(openInfo === 2 ? null : 2)}
+            >
+              <span>☕ {lang === "ko" ? "스튜디오 소개 및 색채학 참고 출처 (InSelf Studio)" : "Studio Note, Privacy & Colorimetric References"}</span>
+              <span className={`fqch${openInfo === 2 ? " open" : ""}`} aria-hidden="true">▼</span>
+            </button>
+            <div id="acc-studio-panel" className="info-acc-panel" data-open={openInfo === 2 ? "true" : "false"}>
+              {lang === "ko" ? (
+                <div>
+                  <p style={{ marginBottom: "10px", color: "rgba(61, 43, 26, 0.85)" }}>
+                    InSelf Color는 <strong>ZezeLab(InSelf Studio)</strong> 소규모 인디 웹 스튜디오가 JCRI PCCS 및 CIE L*a*b* 색채 표준 데이터를 기반으로 누구나 회원가입이나 비용 부담 없이 사용할 수 있도록 정교하게 만든 무료 웹 툴입니다.
+                  </p>
+                  <ul style={{ listStyleType: "circle", paddingLeft: "18px", margin: "0 0 12px 0", display: "flex", flexDirection: "column", gap: "5px" }}>
+                    <li>일본 색채 연구소(JCRI) Practical Color Coordinate System (PCCS, 1964) 12톤 표준 매핑</li>
+                    <li>Munsell 3-속성 HVC(Hue, Value, Chroma) 기반 한국 산업 표준(KS A 0062) 보정</li>
+                    <li><strong>100% 브라우저 로컬 연산</strong>: 업로드한 사진은 외부 서버로 전송되지 않으며, 기기 메모리 내에서만 분석 후 즉시 폐기됩니다.</li>
+                  </ul>
+                  <div style={{ borderTop: "1px solid rgba(196,149,106,0.14)", paddingTop: "10px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px", fontSize: "11.5px" }}>
+                    <span>
+                      📫 <b>문의</b>:{" "}
+                      <a href="mailto:zezeteam2026@gmail.com" style={{ color: "var(--primary)", fontWeight: 600, textDecoration: "underline" }}>
+                        zezeteam2026@gmail.com
+                      </a>
+                    </span>
+                    <a
+                      href="#donate"
+                      onClick={(e) => { e.preventDefault(); window.location.hash = "donate"; }}
+                      style={{ color: "#B86B1B", fontWeight: 700, textDecoration: "underline" }}
+                    >
+                      ☕ 인디 개발자 커피 한 잔 후원하기
+                    </a>
                   </div>
-                </li>
-                <li style={{ display: "flex", alignItems: "flex-start", gap: "6px" }}>
-                  <span style={{ color: "var(--primary)" }}>•</span>
-                  <div>
-                    <strong>Academically Peer-Cited Foundations (Sources)</strong>:
-                    <ul style={{ listStyleType: "circle", paddingLeft: "14px", marginTop: "4px", color: "rgba(61, 43, 26, 0.7)" }}>
-                      <li>Based on JCRI's Practical Color Coordinate System (PCCS, 1964) harmony constraints.</li>
-                      <li>Refined following Munsell's Hue, Value, and Chroma (HVC) specification standard (JIS Z 8721).</li>
-                      <li>Skin-tone spectrum values optimized using CIE L*a*b* space criteria modeling hemoglobin & melanin reflectance metrics.</li>
-                    </ul>
+                </div>
+              ) : (
+                <div>
+                  <p style={{ marginBottom: "10px", color: "rgba(61, 43, 26, 0.85)" }}>
+                    InSelf Color is crafted by <strong>InSelf Studio (ZezeLab)</strong>, a small independent web studio turning published JCRI PCCS and CIE L*a*b* colorimetric standards into a crisp, free tool you can trust without logins or fees.
+                  </p>
+                  <ul style={{ listStyleType: "circle", paddingLeft: "18px", margin: "0 0 12px 0", display: "flex", flexDirection: "column", gap: "5px" }}>
+                    <li>JCRI Practical Color Coordinate System (PCCS, 1964) tonal harmony standards</li>
+                    <li>Munsell HVC & CIE L*a*b* reflectance reference model</li>
+                    <li><strong>100% Client-Side Privacy</strong>: Photos stay in your local browser memory and are never uploaded or stored externally.</li>
+                  </ul>
+                  <div style={{ borderTop: "1px solid rgba(196,149,106,0.14)", paddingTop: "10px", fontSize: "11.5px" }}>
+                    <span>
+                      📫 <b>Contact</b>:{" "}
+                      <a href="mailto:zezeteam2026@gmail.com" style={{ color: "var(--primary)", fontWeight: 600, textDecoration: "underline" }}>
+                        zezeteam2026@gmail.com
+                      </a>
+                    </span>
                   </div>
-                </li>
-                <li style={{ display: "flex", alignItems: "flex-start", gap: "6px" }}>
-                  <span style={{ color: "var(--primary)" }}>•</span>
-                  <div>
-                    <strong>100% Safe Local Client-Side Pixel Processing (Security)</strong>:
-                    Photographs and facial canvas frames are compiled purely inside your local browser storage and RAM memory. Zero files or data packets are sent back or harvested on external servers.
-                  </div>
-                </li>
-              </ul>
-              
-              <div style={{ borderTop: "1px solid rgba(196,149,106,0.1)", paddingTop: "10px", fontSize: "11px", color: "rgba(61, 43, 26, 0.7)" }}>
-                <span>📫 <b>Feedback, Partnerships & Inquiries</b> : </span>
-                <a href="mailto:zezeteam2026@gmail.com" style={{ color: "var(--primary)", fontWeight: "600", textDecoration: "underline" }}>
-                  zezeteam2026@gmail.com
-                </a>
-              </div>
+                </div>
+              )}
             </div>
-          )}
+          </div>
         </div>
  
 
@@ -3366,10 +4127,12 @@ interface UploadScreenProps {
   setLang: (lang: "ko" | "en") => void;
   gender: "female" | "male";
   setGender: (g: "female" | "male") => void;
+  autoWb: boolean;
+  setAutoWb: (v: boolean) => void;
   onLogoClick?: () => void;
 }
 
-function UploadScreen({onBack,onAnalyze,uploadedImage,onImageSet,lang,setLang,gender,setGender,onLogoClick}: UploadScreenProps){
+function UploadScreen({onBack,onAnalyze,uploadedImage,onImageSet,lang,setLang,gender,setGender,autoWb,setAutoWb,onLogoClick}: UploadScreenProps){
   const[isDrag,setIsDrag]=useState(false);
   const[hasAgreed,setHasAgreed]=useState(false);
   const[rawImg,setRawImg]=useState<HTMLImageElement|null>(null);
@@ -3424,10 +4187,7 @@ function UploadScreen({onBack,onAnalyze,uploadedImage,onImageSet,lang,setLang,ge
       }
       const vctx=viewCanvas.getContext("2d");
       if(vctx){
-        vctx.clearRect(0,0,displaySize,displaySize);
-        vctx.imageSmoothingEnabled=true;
-        vctx.imageSmoothingQuality="high";
-        vctx.drawImage(sourceCanvas,sx,sy,cropSide,cropSide,0,0,displaySize,displaySize);
+        drawFramedSource(vctx, sourceCanvas, sx, sy, cropSide, displaySize);
       }
     }
 
@@ -3469,7 +4229,7 @@ function UploadScreen({onBack,onAnalyze,uploadedImage,onImageSet,lang,setLang,ge
     const boxSize=Math.max(120,rect.width);
     const srcW=sourceCanvas.width||600;
     const srcH=sourceCanvas.height||600;
-    const cropSide=Math.min(srcW,srcH)/Math.max(1,zoom);
+    const cropSide=Math.min(srcW,srcH)/Math.max(0.65,zoom);
     const ratio=cropSide/boxSize;
     const deltaX=(e.clientX-dragStartRef.current.clientX)*ratio;
     const deltaY=(e.clientY-dragStartRef.current.clientY)*ratio;
@@ -3493,7 +4253,7 @@ function UploadScreen({onBack,onAnalyze,uploadedImage,onImageSet,lang,setLang,ge
 
   const handleZoomChange=(nextZoom: number)=>{
     if(!sourceCanvas)return;
-    const clampedZoom=Math.max(1,Math.min(3,Number(nextZoom.toFixed(2))));
+    const clampedZoom=Math.max(0.65,Math.min(3,Number(nextZoom.toFixed(2))));
     const clamped=clampCropOffset(sourceCanvas.width,sourceCanvas.height,clampedZoom,pan.dx,pan.dy);
     setZoom(clampedZoom);
     setPan({dx:clamped.dx,dy:clamped.dy});
@@ -3531,6 +4291,46 @@ function UploadScreen({onBack,onAnalyze,uploadedImage,onImageSet,lang,setLang,ge
           <button className="btnbk" onClick={onBack}>← {T[lang].back}</button>
           <h2 className="ptitle">{T[lang].uploadTitle}</h2>
           <p className="pdesc">{T[lang].uploadDesc}</p>
+        </div>
+
+        {/* Visual Photo Shooting Guide (natural daylight, no filter, neutral wall, front face) */}
+        <div className="photo-guide-strip" role="region" aria-label={lang === "ko" ? "정확한 측정을 위한 촬영 가이드" : "Photo shooting guidelines"}>
+          {PHOTO_GUIDE_RULES.map((rule) => (
+            <div key={rule.id} className="pg-item">
+              <div className="pg-ico" aria-hidden="true">
+                {rule.icon === "sun" && (
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="12" cy="12" r="4" />
+                    <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+                  </svg>
+                )}
+                {rule.icon === "sparkles" && (
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M12 3l1.8 4.8L18.5 9.5l-4.7 1.7L12 16l-1.8-4.8L5.5 9.5l4.7-1.7L12 3z" />
+                    <path d="M5 19l1-2.5L8.5 15.5 6 14.5 5 12l-1 2.5L1.5 15.5 4 16.5 5 19z" />
+                  </svg>
+                )}
+                {rule.icon === "frame" && (
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="4" y="4" width="16" height="16" rx="2" />
+                    <path d="M4 9h16" />
+                  </svg>
+                )}
+                {rule.icon === "face" && (
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="12" cy="12" r="9" />
+                    <circle cx="9" cy="10" r="1" fill="currentColor" />
+                    <circle cx="15" cy="10" r="1" fill="currentColor" />
+                    <path d="M9.5 15a3.5 3.5 0 0 0 5 0" />
+                  </svg>
+                )}
+              </div>
+              <div>
+                <div className="pg-title">{lang === "ko" ? rule.koTitle : rule.enTitle}</div>
+                <div className="pg-desc">{lang === "ko" ? rule.koDesc : rule.enDesc}</div>
+              </div>
+            </div>
+          ))}
         </div>
 
         <input
@@ -3612,14 +4412,14 @@ function UploadScreen({onBack,onAnalyze,uploadedImage,onImageSet,lang,setLang,ge
                     type="button"
                     className="crop-zoom-btn"
                     onClick={() => handleZoomChange(zoom - 0.15)}
-                    disabled={zoom <= 1.01}
+                    disabled={zoom <= 0.66}
                     aria-label="Zoom out"
                   >
                     −
                   </button>
                   <input
                     type="range"
-                    min={1}
+                    min={0.65}
                     max={3}
                     step={0.02}
                     value={zoom}
@@ -3705,6 +4505,28 @@ function UploadScreen({onBack,onAnalyze,uploadedImage,onImageSet,lang,setLang,ge
         <div className="tips">
           <span style={{fontSize:15,flexShrink:0}}>💡</span>
           <p className="tiptxt" style={{ whiteSpace: "pre-line" }}>{T[lang].uploadTips}</p>
+        </div>
+
+        {/* Auto White-Balance / Lighting Calibration Toggle */}
+        <div className="wb-box">
+          <div>
+            <div style={{ fontSize: "12.5px", fontWeight: 700, color: "var(--dark)" }}>
+              {lang === "ko" ? "조명 자동 화이트밸런스 보정" : "Auto White-Balance Lighting Calibration"}
+            </div>
+            <div style={{ fontSize: "11px", color: "var(--sub)", lineHeight: "1.45", marginTop: "2px" }}>
+              {lang === "ko"
+                ? "실내 노란 조명·형광등의 색 왜곡을 중화해 12세부톤을 더 정확히 판별합니다."
+                : "Neutralizes yellow indoor bulbs or blue shade casts before 12-subtype analysis."}
+            </div>
+          </div>
+          <button
+            type="button"
+            className={`wb-btn${autoWb ? " active" : ""}`}
+            aria-pressed={autoWb}
+            onClick={() => setAutoWb(!autoWb)}
+          >
+            {autoWb ? (lang === "ko" ? "켜짐 · 권장" : "ON · Recommended") : (lang === "ko" ? "원본 유지" : "OFF · Raw")}
+          </button>
         </div>
 
         {/* 300x250 Middle Page Banner (DAN-yIR46FWNSqGqGUfK) */}
@@ -3795,7 +4617,7 @@ function AnalyzingScreen({progress,lang,setLang,onLogoClick}: AnalyzingScreenPro
 // RESULTS
 // ═══════════════════════════════════════════════════════════
 interface ResultsScreenProps {
-  result: any;
+  result: DiagnosisResult;
   onRetry: () => void;
   onToast: (msg: string) => void;
   lang: "ko" | "en";
@@ -3804,21 +4626,31 @@ interface ResultsScreenProps {
   setGender: (g: "female" | "male") => void;
   uploadedImage: string | null;
   onLogoClick?: () => void;
+  onNavigate?: (path: string) => void;
 }
 
-function ResultsScreen({result,onRetry,onToast,lang,setLang,gender,setGender,uploadedImage: image,onLogoClick}: ResultsScreenProps){
+function ResultsScreen({result,onRetry,onToast,lang,setLang,gender,setGender,uploadedImage: image,onLogoClick,onNavigate}: ResultsScreenProps){
   const[bars,setBars] = useState<Record<string, number>>({spring:0,summer:0,autumn:0,winter:0});
-  const [userName, setUserName] = useState<string>("");
+  const [userName, setUserName] = useState<string>(() => result.sharedName || "");
   const [isCapturing, setIsCapturing] = useState<boolean>(false);
   const [isInstaModalOpen, setIsInstaModalOpen] = useState<boolean>(false);
+  const [instaDefaultRatio, setInstaDefaultRatio] = useState<"feed" | "story">("feed");
   const [isHighContrast, setIsHighContrast] = useState<boolean>(false);
   const [compareSeason, setCompareSeason] = useState<string>(result.season || "spring");
+  const [friendSeason, setFriendSeason] = useState<string>(() => (result.season === "spring" ? "summer" : "spring"));
   const [compareSwatch, setCompareSwatch] = useState<string>(() => {
     const initS = SEASONS[result.season] || SEASONS.spring;
     return initS.palette[0]?.hex || "#FF9E7C";
   });
+  const openInstaModal = (ratio: "feed" | "story") => {
+    setInstaDefaultRatio(ratio);
+    setIsInstaModalOpen(true);
+  };
   const season=SEASONS[result.season];
   const{scores}=result;
+  const subtypeId: SubtypeId = result.subtype && result.subtype in SUBTYPE_META ? result.subtype : getDefaultSubtypeForSeason(result.season);
+  const subtypeInfo: SubtypeMeta = SUBTYPE_META[subtypeId] || SUBTYPE_META["spring-warm"];
+  const shareUrl = useMemo(() => buildShareResultUrl(result, userName), [result, userName]);
 
   // Stable random selections for both genders
   const selectedFemaleIndices = useMemo(() => {
@@ -3880,13 +4712,14 @@ function ResultsScreen({result,onRetry,onToast,lang,setLang,gender,setGender,upl
 
   const handleShare=()=>{
     const seasonName = lang === "ko" ? season.name : season.nameEn;
+    const subLabel = lang === "ko" ? subtypeInfo.nameKo : subtypeInfo.nameEn;
     const txt = lang === "ko"
-      ? `나의 퍼스널 컬러 결과: ${seasonName} ${season.icon}\n👉 테스트해보기: https://inselfcolor.pages.dev\n[※ 네이버 블로그/카페 스크랩 및 포스팅 대환영! 💚]\n#InSelfColor #퍼스널컬러 #웜톤쿨톤 #자가진단`
-      : `My Personal Color Result: ${seasonName} ${season.icon}\n👉 Analyze yours: https://inselfcolor.pages.dev\n[※ Naver Blog/Café scrap & share welcomed! 💚]\n#InSelfColor #PersonalColor`;
+      ? `나의 퍼스널 컬러 결과: ${seasonName} (${subLabel}) ${season.icon}\n👉 내 결과 보기 & 직접 테스트하기: ${shareUrl}\n#InSelfColor #퍼스널컬러 #${subLabel.replace(/\s+/g, "")}`
+      : `My Personal Color Result: ${seasonName} (${subLabel}) ${season.icon}\n👉 View my result & analyze yours: ${shareUrl}\n#InSelfColor #PersonalColor`;
     if(navigator.share) {
-      navigator.share({title:"Personal Color - InSelf Color",text:txt,url:"https://inselfcolor.pages.dev"}).catch(() => {});
+      navigator.share({title:`${subLabel} - InSelf Color`,text:txt,url:shareUrl}).catch(() => {});
     } else if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(txt).then(()=>onToast(T[lang].toastCopied)).catch(()=>onToast(T[lang].toastNoShare));
+      navigator.clipboard.writeText(shareUrl).then(()=>onToast(T[lang].toastCopied)).catch(()=>onToast(T[lang].toastNoShare));
     } else {
       onToast(T[lang].toastNoShare);
     }
@@ -4441,17 +5274,126 @@ function ResultsScreen({result,onRetry,onToast,lang,setLang,gender,setGender,upl
       <div className="rpage se" id="result-page-content">
         {/* HERO */}
         <div className="rhero" style={{background:season.heroBg,color:season.textOnBg}}>
-          <div className="rb" style={{color:season.primary}}>{T[lang].resultHeader}</div>
+          <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: "8px", flexWrap: "wrap", marginBottom: "6px" }}>
+            <div className="rb" style={{color:season.primary, marginBottom: 0}}>{T[lang].resultHeader}</div>
+            <div style={{ display: "inline-flex", background: "rgba(255,255,255,0.62)", border: "1px solid rgba(196,149,106,0.28)", borderRadius: "100px", padding: "2px", gap: "2px" }} data-html2canvas-ignore="true">
+              <button
+                type="button"
+                onClick={() => setGender("female")}
+                style={{
+                  border: "none",
+                  borderRadius: "100px",
+                  padding: "4px 10px",
+                  fontSize: "11px",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                  whiteSpace: "nowrap",
+                  background: gender === "female" ? "#1E1410" : "transparent",
+                  color: gender === "female" ? "#FFFFFF" : "var(--sub)",
+                }}
+              >
+                {lang === "ko" ? "여성 무드" : "Female"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setGender("male")}
+                style={{
+                  border: "none",
+                  borderRadius: "100px",
+                  padding: "4px 10px",
+                  fontSize: "11px",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                  whiteSpace: "nowrap",
+                  background: gender === "male" ? "#1E1410" : "transparent",
+                  color: gender === "male" ? "#FFFFFF" : "var(--sub)",
+                }}
+              >
+                {lang === "ko" ? "남성 무드" : "Male"}
+              </button>
+            </div>
+          </div>
           <div className="ri" style={{ display: "flex", justifyContent: "center", alignItems: "center", margin: "10px auto 16px" }}>
-            <SeasonIcon seasonId={result.season} emoji={season.icon} style={{ width: "140px", height: "140px" }} />
+            <SeasonIcon seasonId={result.season} emoji={season.icon} gender={gender} style={{ width: "148px", height: "148px" }} />
           </div>
           <h2 className="rn">{seasonName}</h2>
           <p className="rkw">"{seasonKeyword}"</p>
           <p className="rdesc" style={{ whiteSpace: "pre-line" }}>{seasonDesc}</p>
-          <div className="rsubs">{subtypesArr.map((s: string)=><span key={s} className="rsub" style={{color:season.primary}}>{s}</span>)}</div>
+
+          {/* 12-Subtype Precision Diagnosis Box */}
+          <div className="subtype-hero-box">
+            <div style={{ fontSize: "10.5px", fontWeight: 700, letterSpacing: "0.08em", color: season.primary, textTransform: "uppercase" }}>
+              {lang === "ko" ? "12타입 정밀 세부 톤 판별" : "12-Subtype Precision Match"}
+            </div>
+            <div style={{ fontSize: "17px", fontWeight: 700, color: "#1E120A", marginTop: "3px" }}>
+              {lang === "ko" ? subtypeInfo.nameKo : subtypeInfo.nameEn}
+              <span style={{ fontSize: "12px", fontWeight: 500, color: "rgba(30,18,10,0.68)", marginLeft: "6px" }}>
+                · {lang === "ko" ? subtypeInfo.tagKo : subtypeInfo.tagEn}
+              </span>
+            </div>
+            <p style={{ fontSize: "12px", color: "rgba(30,18,10,0.8)", lineHeight: "1.55", margin: "6px auto 0", maxWidth: "430px" }}>
+              {lang === "ko" ? subtypeInfo.summaryKo : subtypeInfo.summaryEn}
+            </p>
+            {onNavigate && (
+              <button
+                type="button"
+                className="subtype-guide-btn"
+                onClick={() => onNavigate(`/types/${subtypeId}`)}
+              >
+                {lang === "ko" ? `${subtypeInfo.nameKo} 전용 메이크업·코디 가이드 →` : `View ${subtypeInfo.nameEn} Full Guide →`}
+              </button>
+            )}
+          </div>
+
+          <div className="rsubs">
+            {subtypesArr
+              .filter((s: string) => s !== subtypeInfo.nameKo && s !== subtypeInfo.nameEn)
+              .map((s: string) => (
+                <span key={s} className="rsub" style={{ color: season.primary }}>{s}</span>
+              ))}
+          </div>
         </div>
 
         <div className="rc" style={{marginTop:22}}>
+          {result.sharedView && !image && (
+            <div className="shared-banner" data-html2canvas-ignore="true">
+              <div style={{ textAlign: "left" }}>
+                <div style={{ fontSize: "13px", fontWeight: 700, color: "var(--dark)" }}>
+                  {result.sharedName
+                    ? lang === "ko"
+                      ? `${result.sharedName}님이 공유한 ${subtypeInfo.nameKo} 결과 리포트`
+                      : `${result.sharedName}'s Shared ${subtypeInfo.nameEn} Report`
+                    : lang === "ko"
+                    ? `공유받은 ${subtypeInfo.nameKo} 진단 결과 리포트`
+                    : `Shared ${subtypeInfo.nameEn} Result Report`}
+                </div>
+                <div style={{ fontSize: "11.5px", color: "var(--sub)", marginTop: "2px" }}>
+                  {lang === "ko"
+                    ? "내 사진으로 직접 측정하고 두 사람의 컬러 궁합도 비교해보세요."
+                    : "Analyze your own selfie free and compare palette chemistry."}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onRetry}
+                style={{
+                  minHeight: "38px",
+                  padding: "8px 16px",
+                  borderRadius: "100px",
+                  border: "none",
+                  background: "var(--dark)",
+                  color: "#FFFFFF",
+                  fontSize: "12px",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {lang === "ko" ? "내 사진으로 테스트하기 →" : "Test My Photo →"}
+              </button>
+            </div>
+          )}
+
           {/* SCORE + DIAMOND */}
           <div className="rcard">
             <div className="rlbl">{T[lang].scoreTitle}</div>
@@ -4461,13 +5403,48 @@ function ResultsScreen({result,onRetry,onToast,lang,setLang,gender,setGender,upl
                 {order.map(k=>(
                   <div className="scr" key={k}>
                     <span className="sclbl" style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
-                      <SeasonIcon seasonId={k} emoji={SEASONS[k].icon} style={{ width: "16px", height: "16px", flexShrink: 0 }} />
+                      <SeasonIcon seasonId={k} emoji={SEASONS[k].icon} gender={gender} style={{ width: "16px", height: "16px", flexShrink: 0 }} />
                       <span>{lang === "ko" ? SEASONS[k].name.replace(" 타입","") : SEASONS[k].nameEn}</span>
                     </span>
                     <div className="scbg"><div className="scfill" style={{width:`${bars[k]||0}%`,background:SEASONS[k].scoreColor}}/></div>
                     <span className="scpct">{scores[k]}%</span>
                   </div>
                 ))}
+              </div>
+            </div>
+
+            <div className="lab-strip">
+              <div className="lab-cell">
+                <div className="lab-val">{result.metrics ? `L* ${result.metrics.L}` : `${subtypeInfo.nameKo}`}</div>
+                <div className="lab-lbl">{lang === "ko" ? "명도 (CIE L*)" : "Lightness (L*)"}</div>
+              </div>
+              <div className="lab-cell">
+                <div className="lab-val">{result.metrics ? `b* ${result.metrics.b > 0 ? `+${result.metrics.b}` : result.metrics.b}` : (result.season === "spring" || result.season === "autumn" ? "Warm +" : "Cool -")}</div>
+                <div className="lab-lbl">{lang === "ko" ? "웜 · 쿨 지수 (b*)" : "Warm/Cool Axis (b*)"}</div>
+              </div>
+              <div className="lab-cell">
+                <div className="lab-val">{result.metrics ? `C* ${result.metrics.chroma}` : subtypeInfo.tagEn.split("·")[0].trim()}</div>
+                <div className="lab-lbl">{lang === "ko" ? "피부 채도 (C*)" : "Chroma (C*)"}</div>
+              </div>
+              <div className="lab-cell">
+                <div className="lab-val">
+                  {result.wbApplied === false
+                    ? lang === "ko"
+                      ? "원본 측정"
+                      : "Raw"
+                    : result.wbMode === "warm_neutralized"
+                    ? lang === "ko"
+                      ? "노란빛 보정"
+                      : "Warm Cast Fixed"
+                    : result.wbMode === "cool_neutralized"
+                    ? lang === "ko"
+                      ? "푸른빛 보정"
+                      : "Cool Cast Fixed"
+                    : lang === "ko"
+                    ? "자동 WB 완료"
+                    : "Auto WB OK"}
+                </div>
+                <div className="lab-lbl">{lang === "ko" ? "조명 화이트밸런스" : "White Balance"}</div>
               </div>
             </div>
             {result.error&&(
@@ -4477,29 +5454,12 @@ function ResultsScreen({result,onRetry,onToast,lang,setLang,gender,setGender,upl
             )}
           </div>
 
-          {/* PALETTE */}
-          <div className="rcard">
-            <div className="rlbl">{T[lang].recoPalette}</div>
-            <div className="pg">
-              {season.palette.map(({hex,name,nameEn}: any)=>(
-                <div key={hex} className="sw" title={`${lang === "ko" ? name : nameEn} — ${hex}`}
-                  onClick={()=>{
-                    if (navigator.clipboard?.writeText) {
-                      const toastMsg = T[lang].toastColorCopied.replace("{hex}", hex);
-                      navigator.clipboard.writeText(hex).then(()=>onToast(toastMsg)).catch(()=>{});
-                    }
-                  }}>
-                  <div className="swc" style={{background:hex}}/>
-                  <span className="swn">{lang === "ko" ? name : nameEn}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* SEASON PALETTE HARMONY COMPARISON VIEW */}
+          {/* RECOMMENDED PALETTE & SEASON HARMONY COMPARISON (DEDUPLICATED) */}
           <div className={`cmp-card ${isHighContrast ? "high-contrast" : ""}`} id="season-harmony-comparison">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "10px", marginBottom: "8px" }}>
-              <div className="rlbl" style={{ margin: 0 }}>{T[lang].comparisonTitle}</div>
+              <div className="rlbl" style={{ margin: 0 }}>
+                {lang === "ko" ? "추천 컬러 팔레트 & 실시간 드레이프 비교" : "Recommended Palette & Live Drape"}
+              </div>
               <button
                 type="button"
                 className={`cmp-hc-toggle ${isHighContrast ? "active" : ""}`}
@@ -4804,40 +5764,42 @@ function ResultsScreen({result,onRetry,onToast,lang,setLang,gender,setGender,upl
                       </div>
                     </div>
 
-                    {/* Quick Tone Description & Recommended Accents */}
-                    <div style={{
-                      marginTop: "16px",
-                      paddingTop: "14px",
-                      borderTop: isHighContrast ? "1.5px solid #1E1410" : "1px dashed rgba(196,149,106,0.22)",
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: "6px"
-                    }}>
-                      <p style={{ fontSize: "12px", color: "var(--text)", lineHeight: "1.6", margin: 0, fontWeight: isHighContrast ? 600 : 400 }}>
-                        {lang === "ko" ? activeCompareData.description : activeCompareData.descriptionEn}
-                      </p>
-                      <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", marginTop: "4px" }}>
-                        <span style={{ fontSize: "11px", fontWeight: 700, color: "var(--sub)" }}>
-                          {lang === "ko" ? "어울리는 대표 색상:" : "Signature Hues:"}
-                        </span>
-                        {(lang === "ko" ? activeCompareData.recommended : activeCompareData.recommendedEn).slice(0, 5).map((recName: string) => (
-                          <span
-                            key={recName}
-                            style={{
-                              fontSize: "10.5px",
-                              padding: "2px 7px",
-                              borderRadius: "100px",
-                              background: isHighContrast ? "#F5F5F4" : "rgba(196,149,106,0.1)",
-                              color: "var(--dark)",
-                              border: isHighContrast ? "1.5px solid #1E1410" : "1px solid rgba(196,149,106,0.18)",
-                              fontWeight: isHighContrast ? 700 : 500
-                            }}
-                          >
-                            {recName}
+                    {/* Quick Tone Description when comparing a different season (avoids repeating Hero & Color Guide for own season) */}
+                    {compareSeason !== result.season && (
+                      <div style={{
+                        marginTop: "16px",
+                        paddingTop: "14px",
+                        borderTop: isHighContrast ? "1.5px solid #1E1410" : "1px dashed rgba(196,149,106,0.22)",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "6px"
+                      }}>
+                        <p style={{ fontSize: "12px", color: "var(--text)", lineHeight: "1.6", margin: 0, fontWeight: isHighContrast ? 600 : 400 }}>
+                          {lang === "ko" ? activeCompareData.description : activeCompareData.descriptionEn}
+                        </p>
+                        <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", marginTop: "4px" }}>
+                          <span style={{ fontSize: "11px", fontWeight: 700, color: "var(--sub)" }}>
+                            {lang === "ko" ? "어울리는 대표 색상:" : "Signature Hues:"}
                           </span>
-                        ))}
+                          {(lang === "ko" ? activeCompareData.recommended : activeCompareData.recommendedEn).slice(0, 5).map((recName: string) => (
+                            <span
+                              key={recName}
+                              style={{
+                                fontSize: "10.5px",
+                                padding: "2px 7px",
+                                borderRadius: "100px",
+                                background: isHighContrast ? "#F5F5F4" : "rgba(196,149,106,0.1)",
+                                color: "var(--dark)",
+                                border: isHighContrast ? "1.5px solid #1E1410" : "1px solid rgba(196,149,106,0.18)",
+                                fontWeight: isHighContrast ? 700 : 500
+                              }}
+                            >
+                              {recName}
+                            </span>
+                          ))}
+                        </div>
                       </div>
-                    </div>
+                    )}
                   </div>
                 </div>
               );
@@ -4879,7 +5841,7 @@ function ResultsScreen({result,onRetry,onToast,lang,setLang,gender,setGender,upl
               {/* Tone Focus Banner */}
               <div style={{
                 background: "rgba(196,149,106,0.08)",
-                borderLeft: `4px solid ${season.primary}`,
+                border: "1px solid rgba(196,149,106,0.24)",
                 borderRadius: "10px",
                 padding: "12px 14px",
                 marginBottom: "14px"
@@ -5351,21 +6313,141 @@ function ResultsScreen({result,onRetry,onToast,lang,setLang,gender,setGender,upl
             </div>
           </div>
 
+          {/* FRIEND COLOR COMPATIBILITY (VIRAL COMPARISON) */}
+          {(() => {
+            const partnerSeason = SEASONS[friendSeason] || SEASONS.summer;
+            const compat = COMPATIBILITY_MATRIX[result.season]?.[friendSeason] || COMPATIBILITY_MATRIX.spring.summer;
+            const myName = lang === "ko" ? season.name : season.nameEn;
+            const partnerName = lang === "ko" ? partnerSeason.name : partnerSeason.nameEn;
+            const copyCompatInvite = () => {
+              const subLabel = lang === "ko" ? subtypeInfo.nameKo : subtypeInfo.nameEn;
+              const inviteText = lang === "ko"
+                ? `[InSelf Color 컬러 궁합 초대] 나는 '${subLabel}' ${season.icon}! 너가 '${partnerName}' ${partnerSeason.icon}이라면 우리 시너지 지수는 ${compat.score}% (${compat.koTitle}) ✨ 내 결과 보러가기: ${shareUrl}`
+                : `[InSelf Color Compatibility Invite] I'm ${subLabel} ${season.icon}! If you're ${partnerName} ${partnerSeason.icon}, our match score is ${compat.score}% (${compat.enTitle}) ✨ View my result: ${shareUrl}`;
+              if (navigator.clipboard?.writeText) {
+                navigator.clipboard.writeText(inviteText).then(() => onToast(T[lang].toastCopied));
+              } else {
+                onToast(T[lang].toastNoShare);
+              }
+            };
+
+            return (
+              <div className="rcard" data-html2canvas-ignore="true">
+                <div className="rlbl">{lang === "ko" ? "친구 · 연인과 컬러 궁합 비교하기" : "Friend & Partner Color Compatibility"}</div>
+                <p style={{ fontSize: "12.5px", color: "var(--sub)", margin: "0 0 12px 0", lineHeight: "1.55" }}>
+                  {lang === "ko"
+                    ? "상대방의 계절 톤을 선택해 트윈룩 배색 시너지와 궁합 점수를 확인하고 내 결과 링크와 함께 공유해보세요."
+                    : "Pick a friend's seasonal tone to preview your palette chemistry, twin outfit look, and compatibility score."}
+                </p>
+
+                <div className="compat-tabs" role="tablist" aria-label={lang === "ko" ? "친구 퍼스널 컬러 선택" : "Select friend season"}>
+                  {(["spring", "summer", "autumn", "winter"] as const).map((sk) => {
+                    const sObj = SEASONS[sk];
+                    const sShort = lang === "ko" ? sObj.name.replace(" 타입", "") : sObj.nameEn.replace(" Type", "");
+                    return (
+                      <button
+                        key={sk}
+                        type="button"
+                        role="tab"
+                        aria-selected={friendSeason === sk}
+                        className={`compat-tab${friendSeason === sk ? " active" : ""}`}
+                        onClick={() => setFriendSeason(sk)}
+                      >
+                        {sObj.icon} {sShort}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="compat-box">
+                  <div className="compat-score-row">
+                    <div>
+                      <div style={{ fontSize: "11px", color: "var(--rg)", fontWeight: 700, letterSpacing: "0.04em" }}>
+                        {lang === "ko" ? subtypeInfo.nameKo : subtypeInfo.nameEn} × {partnerName}
+                      </div>
+                      <div style={{ fontSize: "16px", fontWeight: 700, color: "var(--dark)", marginTop: "2px" }}>
+                        {lang === "ko" ? compat.koTitle : compat.enTitle}
+                      </div>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                      <div style={{ display: "flex", alignItems: "center" }} aria-hidden="true">
+                        <span style={{ width: "26px", height: "26px", borderRadius: "50%", background: season.palette[0]?.hex || "#FF9E7C", border: "2px solid #FFFFFF" }} />
+                        <span style={{ width: "26px", height: "26px", borderRadius: "50%", background: partnerSeason.palette[0]?.hex || "#A8C0D6", border: "2px solid #FFFFFF", marginLeft: "-8px" }} />
+                      </div>
+                      <span className="compat-score-num">{compat.score}%</span>
+                    </div>
+                  </div>
+
+                  <p style={{ fontSize: "12.5px", color: "var(--text)", lineHeight: "1.6", margin: "0 0 10px 0" }}>
+                    {lang === "ko" ? compat.koDesc : compat.enDesc}
+                  </p>
+
+                  <div style={{
+                    background: "#FFFFFF",
+                    border: "1px solid rgba(196,149,106,0.2)",
+                    borderRadius: "10px",
+                    padding: "9px 12px",
+                    fontSize: "12px",
+                    color: "var(--dark)",
+                    marginBottom: "12px",
+                    lineHeight: "1.5"
+                  }}>
+                    <span style={{ fontWeight: 700, color: "var(--rg)" }}>
+                      {lang === "ko" ? "추천 시밀러룩 · 배색 팁: " : "Recommended Twin Look: "}
+                    </span>
+                    {lang === "ko" ? compat.koLook : compat.enLook}
+                  </div>
+
+                  <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      onClick={copyCompatInvite}
+                      style={{
+                        flex: 1,
+                        minWidth: "170px",
+                        minHeight: "42px",
+                        padding: "9px 14px",
+                        borderRadius: "100px",
+                        border: "1px solid rgba(196,149,106,0.34)",
+                        background: "#FFFFFF",
+                        color: "var(--dark)",
+                        fontSize: "12px",
+                        fontWeight: 600,
+                        cursor: "pointer",
+                        whiteSpace: "nowrap"
+                      }}
+                    >
+                      🔗 {lang === "ko" ? "친구에게 궁합 초대 링크 복사" : "Copy Compatibility Invite"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openInstaModal("story")}
+                      style={{
+                        flex: 1,
+                        minWidth: "170px",
+                        minHeight: "42px",
+                        padding: "9px 14px",
+                        borderRadius: "100px",
+                        border: "none",
+                        background: "var(--dark)",
+                        color: "#FFFFFF",
+                        fontSize: "12px",
+                        fontWeight: 600,
+                        cursor: "pointer",
+                        whiteSpace: "nowrap"
+                      }}
+                    >
+                      📱 {lang === "ko" ? "9:16 인스타 스토리 카드 저장" : "Save 9:16 Instagram Story"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
           {/* ACTIONS */}
           <div className="ract" data-html2canvas-ignore="true">
             <button className="btr" onClick={onRetry}>{T[lang].retryBtn}</button>
-            <button 
-              className="bdl-insta" 
-              onClick={() => setIsInstaModalOpen(true)}
-              title={lang === "ko" ? "인스타그램 피드 및 스토리용 감성 요약 카드를 생성합니다" : "Generate aesthetic summary card for Instagram"}
-            >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect>
-                <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path>
-                <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line>
-              </svg>
-              {T[lang].instaCardBtn}
-            </button>
             <button 
               className="bdl-screenshot" 
               onClick={handleDownloadScreenshot}
@@ -5399,7 +6481,7 @@ function ResultsScreen({result,onRetry,onToast,lang,setLang,gender,setGender,upl
               marginTop: 0,
               letterSpacing: "-0.01em"
             }}>
-              {lang === "ko" ? "🔗 이 결과 친구에게 자랑하기 (바이럴 루프)" : "🔗 Share Your Results with Friends"}
+              {lang === "ko" ? "🔗 이 결과 친구에게 자랑하기 (스토리 & 공유)" : "🔗 Share Your Results with Friends"}
             </p>
             <div style={{
               display: "flex",
@@ -5407,9 +6489,9 @@ function ResultsScreen({result,onRetry,onToast,lang,setLang,gender,setGender,upl
               gap: "10px",
               flexWrap: "wrap"
             }}>
-              {/* Instagram Card Generator Button */}
+              {/* Instagram Story & Feed Generator Buttons */}
               <button 
-                onClick={() => setIsInstaModalOpen(true)}
+                onClick={() => openInstaModal("story")}
                 style={{
                   background: "linear-gradient(135deg, #833AB4, #FD1D1D, #FCB045)",
                   color: "#FFFFFF",
@@ -5431,15 +6513,35 @@ function ResultsScreen({result,onRetry,onToast,lang,setLang,gender,setGender,upl
                   <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path>
                   <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line>
                 </svg>
-                {lang === "ko" ? "인스타 감성 요약 카드" : "Instagram Card"}
+                {lang === "ko" ? "인스타 스토리 저장 (9:16)" : "IG Story Card (9:16)"}
+              </button>
+              <button 
+                onClick={() => openInstaModal("feed")}
+                style={{
+                  background: "#FFFFFF",
+                  color: "#5A483E",
+                  border: "1px solid rgba(196,149,106,0.34)",
+                  borderRadius: "100px",
+                  padding: "9px 16px",
+                  fontSize: "12.5px",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "6px",
+                  transition: "all 0.2s"
+                }}
+              >
+                ⬜ {lang === "ko" ? "인스타 피드 카드 (1:1)" : "IG Feed Card (1:1)"}
               </button>
               {/* Kakao copy helper */}
               <button 
                 onClick={() => {
                   const seasonName = lang === "ko" ? season.name : season.nameEn;
+                  const subLabel = lang === "ko" ? subtypeInfo.nameKo : subtypeInfo.nameEn;
                   const txt = lang === "ko"
-                    ? `[InSelf Color] 나의 퍼스널 컬러 결과는 '${seasonName}' ${season.icon}입니다! 모바일/PC로 10초 만에 분석해보세요.\n👉 https://inselfcolor.pages.dev\n[※ 네이버 블로그/카페 스크랩 및 포스팅 대환영!]`
-                    : `[InSelf Color] My personal color is '${seasonName}' ${season.icon}! Test your skin tone free here.\n👉 https://inselfcolor.pages.dev\n[※ Naver Blog / Café share & scrap welcome!]`;
+                    ? `[InSelf Color] 나의 퍼스널 컬러 결과는 '${seasonName} · ${subLabel}' ${season.icon}입니다! 내 결과 리포트 보기 👇\n${shareUrl}`
+                    : `[InSelf Color] My personal color is '${seasonName} (${subLabel})' ${season.icon}! View my report 👇\n${shareUrl}`;
                   if (navigator.clipboard?.writeText) {
                     navigator.clipboard.writeText(txt).then(() => onToast(T[lang].toastCopied));
                   } else {
@@ -5462,17 +6564,18 @@ function ResultsScreen({result,onRetry,onToast,lang,setLang,gender,setGender,upl
                   transition: "all 0.2s"
                 }}
               >
-                <span style={{ fontSize: "14px" }}>💬</span> {lang === "ko" ? "카카오톡 공유 문구 복사" : "KakaoTalk Link Copy"}
+                <span style={{ fontSize: "14px" }}>💬</span> {lang === "ko" ? "카카오톡 결과 공유" : "KakaoTalk Result Share"}
               </button>
 
               {/* Twitter/X */}
               <button 
                 onClick={() => {
                   const seasonName = lang === "ko" ? season.name : season.nameEn;
+                  const subLabel = lang === "ko" ? subtypeInfo.nameKo : subtypeInfo.nameEn;
                   const txt = lang === "ko"
-                    ? `나의 퍼스널 컬러 결과는 '${seasonName}' ${season.icon}입니다! PCCS로 분석해보는 나만의 분위기.\n#inselfcolor #퍼스널컬러 #웜톤쿨톤`
-                    : `My personal color is '${seasonName}' ${season.icon}! Discover your PCCS value & chroma tone.\n#inselfcolor #personalcolor`;
-                  const url = `https://twitter.com/intent/tweet?text=${encodeURIComponent(txt)}&url=${encodeURIComponent("https://inselfcolor.pages.dev")}`;
+                    ? `나의 퍼스널 컬러 결과는 '${seasonName} (${subLabel})' ${season.icon}입니다! #inselfcolor #퍼스널컬러`
+                    : `My personal color is '${seasonName} (${subLabel})' ${season.icon}! #inselfcolor #personalcolor`;
+                  const url = `https://twitter.com/intent/tweet?text=${encodeURIComponent(txt)}&url=${encodeURIComponent(shareUrl)}`;
                   window.open(url, "_blank");
                 }}
                 style={{
@@ -5494,9 +6597,15 @@ function ResultsScreen({result,onRetry,onToast,lang,setLang,gender,setGender,upl
                 <span style={{ fontSize: "12px" }}>𝕏</span> {lang === "ko" ? "트위터 공유" : "Tweet"}
               </button>
 
-              {/* Browser native share / copy link */}
+              {/* Copy unique shareable result URL */}
               <button 
-                onClick={handleShare}
+                onClick={() => {
+                  if (navigator.clipboard?.writeText) {
+                    navigator.clipboard.writeText(shareUrl).then(() => onToast(T[lang].toastCopied));
+                  } else {
+                    handleShare();
+                  }
+                }}
                 style={{
                   background: "linear-gradient(135deg, #7A6052, #5A483E)",
                   color: "#FFFFFF",
@@ -5513,7 +6622,7 @@ function ResultsScreen({result,onRetry,onToast,lang,setLang,gender,setGender,upl
                   transition: "all 0.2s"
                 }}
               >
-                <span style={{ fontSize: "14px" }}>🔗</span> {lang === "ko" ? "결과링크 복사" : "Copy Link"}
+                <span style={{ fontSize: "14px" }}>🔗</span> {lang === "ko" ? "내 고유 결과 URL 복사" : "Copy Unique Result URL"}
               </button>
             </div>
           </div>
@@ -5755,6 +6864,9 @@ function ResultsScreen({result,onRetry,onToast,lang,setLang,gender,setGender,upl
             userName={userName}
             gender={gender}
             onToast={onToast}
+            initialAspectRatio={instaDefaultRatio}
+            subtypeInfo={subtypeInfo}
+            shareUrl={shareUrl}
           />
         </div>
       </div>
@@ -5801,12 +6913,17 @@ export default function PersonalColorTest({
       return "female";
     }
   });
+  const [autoWb, setAutoWb] = useState<boolean>(true);
 
-  const [result, setResult] = useState<any>(() => {
+  const [result, setResult] = useState<DiagnosisResult | null>(() => {
     try {
-      if (typeof window !== "undefined" && window.location.pathname === "/results") {
-        const stored = sessionStorage.getItem("inself_result");
-        return stored ? JSON.parse(stored) : null;
+      if (typeof window !== "undefined") {
+        const fromUrl = parseResultFromUrl(window.location.search);
+        if (fromUrl) return fromUrl;
+        if (window.location.pathname.split("?")[0] === "/results") {
+          const stored = sessionStorage.getItem("inself_result");
+          return stored ? JSON.parse(stored) : null;
+        }
       }
     } catch {
       return null;
@@ -5814,10 +6931,10 @@ export default function PersonalColorTest({
     return null;
   });
 
-  // Calculate high-level visual page dynamically based on currentPath (Declarative & independent page routing!)
-  const page = currentPath === "/upload" ? "upload"
-             : currentPath === "/analyzing" ? "analyzing"
-             : currentPath === "/results" ? "results"
+  const cleanCurrentPath = (currentPath || "/").split("?")[0] || "/";
+  const page = cleanCurrentPath === "/upload" ? "upload"
+             : cleanCurrentPath === "/analyzing" ? "analyzing"
+             : cleanCurrentPath === "/results" ? "results"
              : "landing";
 
   const [progress, setProgress] = useState(0);
@@ -5847,10 +6964,21 @@ export default function PersonalColorTest({
     return () => mq.removeEventListener("change", update);
   }, []);
 
-  // Reset image / results status completely if user goes back to upload or landing pages
-  // This guarantees complete screen/route independence and never displays old cache/sessions unrequested!
+  // Support direct shared query params on either /?s=... or /results?s=...
   useEffect(() => {
-    if (currentPath === "/" || currentPath === "/upload") {
+    if (typeof window === "undefined") return;
+    const fromUrl = parseResultFromUrl(window.location.search);
+    if (fromUrl) {
+      setResult((prev) => {
+        if (prev && !prev.sharedView && cleanCurrentPath === "/results") return prev;
+        return fromUrl;
+      });
+      if (cleanCurrentPath === "/") {
+        onNavigate(`/results${window.location.search}`);
+      }
+      return;
+    }
+    if (cleanCurrentPath === "/" || cleanCurrentPath === "/upload") {
       setImage(null);
       setResult(null);
       setProgress(0);
@@ -5861,14 +6989,14 @@ export default function PersonalColorTest({
         console.error(e);
       }
     }
-  }, [currentPath]);
+  }, [cleanCurrentPath, onNavigate]);
 
   // Protect path: direct entry to /results without an analytical object redirects to /
   useEffect(() => {
-    if (currentPath === "/results" && !result) {
+    if (cleanCurrentPath === "/results" && !result) {
       onNavigate("/");
     }
-  }, [currentPath, result, onNavigate]);
+  }, [cleanCurrentPath, result, onNavigate]);
 
   // Save state to sessionStorage when states change (Used strictly for reloading support on /results page)
   useEffect(() => {
@@ -5931,11 +7059,11 @@ export default function PersonalColorTest({
     }
   };
 
-  const navigateTo = (newPage: string) => {
+  const navigateTo = (newPage: string, querySearch = "") => {
     let targetPath = "/";
     if (newPage === "upload") targetPath = "/upload";
     else if (newPage === "analyzing") targetPath = "/analyzing";
-    else if (newPage === "results") targetPath = "/results";
+    else if (newPage === "results") targetPath = `/results${querySearch}`;
 
     onNavigate(targetPath);
   };
@@ -5952,24 +7080,34 @@ export default function PersonalColorTest({
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = () => {
-      const res = analyzePersonalColor(img);
+      const res = analyzePersonalColor(img, autoWb);
       setTimeout(() => {
         clearInterval(iv); setProgress(100);
         setTimeout(() => {
           setResult(res);
-          navigateTo("results");
+          const shareQuery = new URL(buildShareResultUrl(res)).search;
+          navigateTo("results", shareQuery);
           trackEvent("test_complete", { season: res.season as "spring" | "summer" | "autumn" | "winter", gender, lang });
         }, 530);
       }, 1700);
     };
     img.onerror = () => {
       clearInterval(iv);
-      setResult({ season: "spring", scores: { spring: 40, summer: 27, autumn: 21, winter: 12 }, error: true });
-      navigateTo("results");
+      const fallbackRes: DiagnosisResult = {
+        season: "spring",
+        subtype: "spring-warm",
+        scores: { spring: 40, summer: 27, autumn: 21, winter: 12 },
+        wbApplied: autoWb,
+        wbMode: "balanced",
+        error: true,
+      };
+      setResult(fallbackRes);
+      const shareQuery = new URL(buildShareResultUrl(fallbackRes)).search;
+      navigateTo("results", shareQuery);
       trackEvent("test_complete", { season: "spring", gender, lang });
     };
     img.src = image;
-  }, [image, gender, lang]);
+  }, [image, gender, lang, autoWb]);
 
   const handleRetry = () => {
     try {
@@ -5999,9 +7137,9 @@ export default function PersonalColorTest({
       )}
 
       {page === "landing" && <LandingScreen onStart={() => navigateTo("upload")} onGoToGuide={onGoToGuide} lang={lang} setLang={setLang} onLogoClick={handleRetry} onNavigate={onNavigate}/>}
-      {page === "upload" && <UploadScreen onBack={() => navigateTo("landing")} onAnalyze={handleAnalyze} uploadedImage={image} onImageSet={setImage} lang={lang} setLang={setLang} gender={gender} setGender={setGender} onLogoClick={handleRetry}/>}
+      {page === "upload" && <UploadScreen onBack={() => navigateTo("landing")} onAnalyze={handleAnalyze} uploadedImage={image} onImageSet={setImage} lang={lang} setLang={setLang} gender={gender} setGender={setGender} autoWb={autoWb} setAutoWb={setAutoWb} onLogoClick={handleRetry}/>}
       {page === "analyzing" && <AnalyzingScreen progress={progress} lang={lang} setLang={setLang} onLogoClick={handleRetry}/>}
-      {page === "results" && result && <ResultsScreen result={result} onRetry={handleRetry} onToast={showToast} lang={lang} setLang={setLang} gender={gender} setGender={setGender} uploadedImage={image} onLogoClick={handleRetry}/>}
+      {page === "results" && result && <ResultsScreen result={result} onRetry={handleRetry} onToast={showToast} lang={lang} setLang={setLang} gender={gender} setGender={setGender} uploadedImage={image} onLogoClick={handleRetry} onNavigate={onNavigate}/>}
       <Toast msg={toast}/>
       <DonationModal isOpen={isDonationOpen} onClose={handleCloseDonation} lang={lang} />
     </>
@@ -6021,6 +7159,9 @@ interface InstagramCardModalProps {
   userName?: string;
   gender: "female" | "male";
   onToast: (msg: string) => void;
+  initialAspectRatio?: "feed" | "story";
+  subtypeInfo?: SubtypeMeta;
+  shareUrl?: string;
 }
 
 function InstagramCardModal({
@@ -6032,10 +7173,19 @@ function InstagramCardModal({
   userImgSrc,
   userName,
   gender,
-  onToast
+  onToast,
+  initialAspectRatio = "feed",
+  subtypeInfo,
+  shareUrl = "https://inselfcolor.pages.dev",
 }: InstagramCardModalProps) {
-  const [aspectRatio, setAspectRatio] = useState<"feed" | "story">("feed");
+  const [aspectRatio, setAspectRatio] = useState<"feed" | "story">(initialAspectRatio);
   const [isExporting, setIsExporting] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      setAspectRatio(initialAspectRatio);
+    }
+  }, [isOpen, initialAspectRatio]);
 
   if (!isOpen) return null;
 
@@ -6114,29 +7264,45 @@ function InstagramCardModal({
 
   const theme = themeBySeason[season.id] || themeBySeason.spring;
   const displayName = userName && userName.trim() ? userName.trim().toUpperCase() : "INSELF GUEST";
-  const topActiveIngredient = season.skincare?.actives?.[0]?.name || "Tone Serum";
+  const topActiveIngredient =
+    (lang === "ko"
+      ? season.skincare?.ingredients?.[0]?.name
+      : season.skincare?.ingredients?.[0]?.nameEn) || (lang === "ko" ? "브라이트닝 케어" : "Tone Serum");
+  const jewelryLabel =
+    season.id === "spring" || season.id === "autumn"
+      ? lang === "ko"
+        ? "옐로우 · 샴페인 골드"
+        : "Yellow & Champagne Gold"
+      : lang === "ko"
+      ? "화이트 골드 · 실버"
+      : "White Gold & Silver";
+  const avoidLabel =
+    (lang === "ko" ? season.avoid?.slice(0, 2) : season.fashion?.avoidEn?.slice(0, 2))?.join(", ") ||
+    (lang === "ko" ? "고대비 원색" : "Harsh Neon");
+  const bestLipLabel = lang === "ko" ? season.makeup?.lip : season.makeup?.lipEn;
 
   const getInstagramCaption = () => {
     const seasonName = lang === "ko" ? season.name : season.nameEn;
+    const subLabel = subtypeInfo ? (lang === "ko" ? subtypeInfo.nameKo : subtypeInfo.nameEn) : "";
     const bestColors = season.palette.slice(0, 5).map((p: any) => lang === "ko" ? p.name : p.nameEn).join(", ");
     
     if (lang === "ko") {
-      return `✨ 나의 2026 퍼스널 컬러 진단 결과는? [${seasonName}] ${season.icon}\n\n` +
-        `인셀프컬러(InSelf Color) 디지털 PCCS 안색 드레이핑 분석 완료!\n\n` +
+      return `✨ 나의 2026 퍼스널 컬러 진단 결과는? [${seasonName}${subLabel ? ` · ${subLabel}` : ""}] ${season.icon}\n\n` +
+        `인셀프컬러(InSelf Color) 디지털 PCCS + CIE Lab 안색 분석 완료!\n\n` +
         `🎨 베스트 팔레트: ${bestColors}\n` +
-        `💄 베스트 립: ${season.makeup.lip}\n` +
+        `💄 베스트 립: ${bestLipLabel}\n` +
         `🌿 찰떡 스킨케어 성분: ${topActiveIngredient}\n` +
-        `💎 어울리는 주얼리: ${season.jewelry}\n\n` +
-        `👉 10초 만에 내 톤 찾아보기: https://inselfcolor.pages.dev\n\n` +
-        `#인셀프컬러 #퍼스널컬러 #퍼스널컬러진단 #${season.id === "spring" ? "봄웜톤" : season.id === "summer" ? "여름쿨톤" : season.id === "autumn" ? "가을웜톤" : "겨울쿨톤"} #웜톤 #쿨톤 #PersonalColor #InSelfColor #BeautyTok #OOTD`;
+        `💎 어울리는 주얼리: ${jewelryLabel}\n\n` +
+        `👉 내 결과 보기 & 10초 무료 진단: ${shareUrl}\n\n` +
+        `#인셀프컬러 #퍼스널컬러 #퍼스널컬러진단 #${season.id === "spring" ? "봄웜톤" : season.id === "summer" ? "여름쿨톤" : season.id === "autumn" ? "가을웜톤" : "겨울쿨톤"} #PersonalColor #InSelfColor`;
     } else {
-      return `✨ My 2026 Personal Color Result: [${seasonName}] ${season.icon}\n\n` +
-        `Verified with InSelf Color PCCS digital drape analysis!\n\n` +
+      return `✨ My 2026 Personal Color Result: [${seasonName}${subLabel ? ` · ${subLabel}` : ""}] ${season.icon}\n\n` +
+        `Verified with InSelf Color PCCS & CIE Lab analysis!\n\n` +
         `🎨 Signature Palette: ${bestColors}\n` +
-        `💄 Best Lip Match: ${season.makeup.lip}\n` +
+        `💄 Best Lip Match: ${bestLipLabel}\n` +
         `🌿 Skincare Synergy: ${topActiveIngredient}\n` +
-        `💎 Jewelry: ${season.jewelry}\n\n` +
-        `👉 Discover your true seasonal spectrum free: https://inselfcolor.pages.dev\n\n` +
+        `💎 Jewelry: ${jewelryLabel}\n\n` +
+        `👉 View my result & test yours free: ${shareUrl}\n\n` +
         `#InSelfColor #PersonalColor #ColorAnalysis #${season.id} #BeautyTips #OOTD`;
     }
   };
@@ -6501,6 +7667,20 @@ function InstagramCardModal({
                 {lang === "ko" ? season.name : season.nameEn} {season.icon}
               </h2>
 
+              {subtypeInfo && (
+                <div style={{
+                  marginTop: "5px",
+                  padding: "3px 10px",
+                  borderRadius: "100px",
+                  background: theme.badgeBg,
+                  color: theme.badgeText,
+                  fontSize: "10.5px",
+                  fontWeight: 700
+                }}>
+                  {lang === "ko" ? `${subtypeInfo.nameKo} · ${subtypeInfo.tagKo}` : `${subtypeInfo.nameEn} · ${subtypeInfo.tagEn}`}
+                </div>
+              )}
+
               {/* Subtitle Tone Description */}
               <p style={{
                 margin: "4px 0 0 0",
@@ -6592,7 +7772,7 @@ function InstagramCardModal({
                   💄 BEST LIP
                 </span>
                 <span style={{ fontSize: "11px", fontWeight: 700, color: theme.textColor }}>
-                  {season.makeup.lip}
+                  {bestLipLabel}
                 </span>
               </div>
 
@@ -6620,7 +7800,7 @@ function InstagramCardModal({
                   💎 JEWELRY
                 </span>
                 <span style={{ fontSize: "11px", fontWeight: 700, color: theme.textColor }}>
-                  {season.jewelry}
+                  {jewelryLabel}
                 </span>
               </div>
 
@@ -6634,7 +7814,7 @@ function InstagramCardModal({
                   ⚠️ AVOID TONE
                 </span>
                 <span style={{ fontSize: "11px", fontWeight: 700, color: theme.textColor, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                  {season.colorsToAvoid?.slice(0, 2).join(", ")}
+                  {avoidLabel}
                 </span>
               </div>
             </div>

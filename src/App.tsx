@@ -10,13 +10,13 @@ import TermsOfService from "./components/TermsOfService";
 
 export default function App() {
   const [path, setPath] = useState<string>(() => {
-    return typeof window !== "undefined" ? window.location.pathname : "/";
+    return typeof window !== "undefined" ? `${window.location.pathname}${window.location.search}` : "/";
   });
   const [lang, setLang] = useState<"ko" | "en">("ko");
 
   useEffect(() => {
     const handlePopState = () => {
-      setPath(window.location.pathname);
+      setPath(`${window.location.pathname}${window.location.search}`);
     };
 
     window.addEventListener("popstate", handlePopState);
@@ -41,8 +41,9 @@ export default function App() {
     handleNavigate("/");
   };
 
-  // Normalize path by stripping trailing slashes and .html extensions for routing
-  const cleanPath = path.toLowerCase().replace(/\/+$/, "") || "/";
+  // Normalize path by stripping query parameters, trailing slashes, and .html extensions
+  const pathWithoutQuery = path.split("?")[0] || "/";
+  const cleanPath = pathWithoutQuery.toLowerCase().replace(/\/+$/, "") || "/";
   const pathWithoutHtml = cleanPath.replace(/\.html$/, "");
 
   // Route 1: About Page

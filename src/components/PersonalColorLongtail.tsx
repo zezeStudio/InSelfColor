@@ -572,32 +572,17 @@ export default function PersonalColorLongtail({ pageId, onBack, lang, setLang }:
     const parts = item.split(" - ");
     const productName = parts[0] || item;
     const description = parts[1] || "";
-    // Clean search token for better accuracy on Olive Young search engine
-    const cleanSearchQuery = productName.replace(/\s*\(.*?\)\s*/g, " ").replace("맥(MAC)", "맥").trim();
-    const oliveYoungSearchUrl = `https://www.oliveyoung.co.kr/store/search/getSearchList.do?query=${encodeURIComponent(cleanSearchQuery)}`;
 
     return (
       <div 
         key={idx} 
         id={`${prefix}-item-${idx}`}
-        className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 bg-neutral-50/75 hover:bg-neutral-100 border border-neutral-100 rounded-xl transition-all duration-150"
+        className="flex flex-col gap-1.5 p-3.5 bg-neutral-50/75 hover:bg-neutral-100 border border-neutral-100 rounded-xl transition-all duration-150"
       >
-        <div className="flex-1">
-          <div className="font-bold text-[#3c3029] text-[13px] tracking-tight">{productName}</div>
-          {description && (
-            <div className="text-gray-500 text-[11.5px] mt-1.5 leading-relaxed font-normal">{description}</div>
-          )}
-        </div>
-        <a
-          href={oliveYoungSearchUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center justify-center gap-1 px-3 py-1.5 bg-[#03C75A]/8 hover:bg-[#03C75A]/15 text-[#028C3E] rounded-lg text-[11px] font-black transition shrink-0 active:scale-95"
-          title={`${productName} 올리브영 실시간 가격 및 구매평 확인 💚`}
-        >
-          <ShoppingBag className="w-3.5 h-3.5" />
-          <span>{lang === "ko" ? "올리브영 쇼핑" : "Olive Young"}</span>
-        </a>
+        <div className="font-bold text-[#3c3029] text-[13px] tracking-tight">{productName}</div>
+        {description && (
+          <div className="text-gray-500 text-[11.5px] leading-relaxed font-normal">{description}</div>
+        )}
       </div>
     );
   };

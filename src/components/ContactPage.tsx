@@ -523,7 +523,7 @@ export default function ContactPage({ lang, setLang, onNavigate }: ContactPagePr
           <span>•</span>
           <a href="/contact" onClick={(e) => { e.preventDefault(); onNavigate("/contact"); }} style={{ color: "#C4956A", fontWeight: 700, textDecoration: "none" }}>{lang === "ko" ? "문의하기" : "Contact"}</a>
         </div>
-        <div>© {new Date().getFullYear()} InSelf Studio Labs. All Rights Reserved.</div>
+        <div>© {new Date().getFullYear()} InSelf Studio. All Rights Reserved.</div>
       </footer>
     </div>
   );

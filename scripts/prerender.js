@@ -681,8 +681,8 @@ const aboutHtml = `<!DOCTYPE html>
       <p>오프라인 컨설팅의 높은 비용과 주관적 편차를 극복하고, 누구나 10초 만에 사진 한 장으로 객관적인 언더톤·명도·채도 데이터를 직접 측정할 수 있도록 하였습니다.</p>
       <h2>2. 100% 프라이버시 원칙</h2>
       <p>업로드된 얼굴 사진은 외부 원격 서버로 일체 전송되지 않으며, 사용자 기기 브라우저 RAM 메모리 내부에서만 처리된 후 즉시 소멸합니다.</p>
-      <h2>3. 연구 개발진</h2>
-      <p>디지털 이미징 연구진, 시니어 컬러리스트, 프론트엔드 그래픽스 엔지니어들로 구성된 InSelf Studio Labs에서 연구 개발하고 있습니다. 문의: zezeteam2026@gmail.com</p>
+      <h2>3. 제작 스튜디오</h2>
+      <p>1인·소규모 인디 웹 스튜디오 InSelf Studio(ZezeLab)가 색채학 표준 데이터를 바탕으로 누구나 무료로 사용할 수 있도록 개발·운영하고 있습니다. 문의: zezeteam2026@gmail.com</p>
       <a href="/" class="btn">📸 무료 퍼스널컬러 진단하러 가기</a>
     </div>
   </body>
@@ -726,7 +726,7 @@ const contactHtml = `<!DOCTYPE html>
       <div class="box">
         <div><b>• 공식 문의 이메일:</b> <a href="mailto:zezeteam2026@gmail.com" style="color:#C4956A;">zezeteam2026@gmail.com</a></div>
         <div><b>• 회신 소요 시간:</b> 평일 기준 24~48시간 이내</div>
-        <div><b>• 운영팀:</b> InSelf Studio Labs</div>
+        <div><b>• 제작 스튜디오:</b> InSelf Studio (ZezeLab)</div>
       </div>
       <a href="/" class="btn">📸 퍼스널컬러 진단 홈으로</a>
     </div>

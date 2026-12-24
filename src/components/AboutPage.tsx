@@ -214,19 +214,19 @@ export default function AboutPage({ lang, setLang, onNavigate }: AboutPageProps)
           <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "16px" }}>
             <BookOpen size={24} color="#C4956A" />
             <h2 style={{ fontSize: "20px", fontWeight: 800, margin: 0, color: "#3E2814" }}>
-              {lang === "ko" ? "2. 연구 개발팀 (InSelf Studio Labs)" : "2. InSelf Studio Labs"}
+              {lang === "ko" ? "2. 스튜디오 소개 (InSelf Studio)" : "2. About the Studio (InSelf Studio)"}
             </h2>
           </div>
 
           <p style={{ fontSize: "14.5px", lineHeight: "1.8", color: "#4A3528", margin: "0 0 20px" }}>
             {lang === "ko" ? (
               <>
-                InSelf Color는 디지털 이미징 엔지니어, 색채학 연구원, 프론트엔드 아키텍트로 구성된 <strong>InSelf Studio Labs</strong>에서 연구·제작되었습니다.
-                인체 피부의 멜라닌(Melanin)과 헤모글로빈(Hemoglobin) 흡광 스펙트럼 데이터를 디지털 RGB 및 Lab 공간 좌표로 역추적하는 광학 알고리즘을 개발하여, 조명 환경 편차를 보정하고 안정적인 진단 결과를 제공합니다.
+                InSelf Color는 <strong>ZezeLab(InSelf Studio)</strong> 소규모 인디 웹 스튜디오가 JCRI PCCS 색채학 및 CIE L*a*b* 색 공간 표준 데이터를 기반으로 누구나 무료로 간편하게 이용할 수 있도록 정교하게 제작한 웹 툴입니다.
+                복잡한 절차나 유료 결제 없이, 브라우저 자체 이미지 처리로 피부 언더톤과 명도·채도 밸런스를 투명하게 분석해 드립니다.
               </>
             ) : (
               <>
-                Engineered by InSelf Studio Labs, a collaborative team of digital imaging researchers, colorists, and software engineers. We developed spectral optical models estimating melanin and hemoglobin reflectance within RGB and CIE L*a*b* coordinates.
+                Built by the indie web team at <strong>InSelf Studio (ZezeLab)</strong>, InSelf Color turns published JCRI PCCS and CIE L*a*b* colorimetric standards into a fast, free browser tool that estimates skin undertone, brightness, and contrast locally on your device.
               </>
             )}
           </p>
@@ -240,9 +240,9 @@ export default function AboutPage({ lang, setLang, onNavigate }: AboutPageProps)
               lineHeight: 1.8,
             }}
           >
-            <div><b>• 운영 주체:</b> InSelf Studio Labs</div>
-            <div><b>• 핵심 기술:</b> JCRI PCCS 매핑, CIE L*a*b* 색차 분석(ΔE*ab), 클라이언트 Canvas 픽셀 처리 엔진</div>
-            <div><b>• 학술 인용:</b> 일본 색채 연구소 PCCS(1964), 한국 공업 규격(KS A 0062), 국제 조명 위원회 CIE 1976</div>
+            <div><b>• 제작 스튜디오:</b> InSelf Studio · ZezeLab</div>
+            <div><b>• 핵심 기술:</b> JCRI PCCS 매핑, CIE L*a*b* 색 공간 분석, 클라이언트 Canvas 픽셀 처리</div>
+            <div><b>• 참고 규격:</b> 일본 색채 연구소 PCCS(1964), 한국 산업 표준(KS A 0062), 국제 조명 위원회 CIE 1976</div>
             <div><b>• 공식 연락처:</b> <a href="mailto:zezeteam2026@gmail.com" style={{ color: "#C4956A", textDecoration: "underline" }}>zezeteam2026@gmail.com</a></div>
           </div>
         </div>
@@ -330,7 +330,7 @@ export default function AboutPage({ lang, setLang, onNavigate }: AboutPageProps)
           <span>•</span>
           <a href="/contact" onClick={(e) => { e.preventDefault(); onNavigate("/contact"); }} style={{ color: "#7A6052", textDecoration: "none" }}>{lang === "ko" ? "문의하기" : "Contact"}</a>
         </div>
-        <div>© {new Date().getFullYear()} InSelf Studio Labs. All Rights Reserved.</div>
+        <div>© {new Date().getFullYear()} InSelf Studio. All Rights Reserved.</div>
       </footer>
     </div>
   );

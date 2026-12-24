@@ -543,9 +543,9 @@ export default function GuideArticlePage({ slug, lang, setLang, onNavigate }: Gu
               color: "#6B5244",
               lineHeight: 1.7,
               background: "#FAF6F1",
-              borderLeft: "4px solid #C4956A",
+              border: "1px solid rgba(196, 149, 106, 0.24)",
               padding: "16px",
-              borderRadius: "10px",
+              borderRadius: "12px",
               margin: 0,
             }}
           >
@@ -565,7 +565,7 @@ export default function GuideArticlePage({ slug, lang, setLang, onNavigate }: Gu
             }}
           >
             <User size={14} color="#C4956A" />
-            <span><b>작성:</b> InSelf Studio Labs 디지털 컬러리스트 연구팀</span>
+            <span><b>작성:</b> InSelf Studio (ZezeLab) 에디토리얼 팀</span>
           </div>
         </div>
 
@@ -733,7 +733,7 @@ export default function GuideArticlePage({ slug, lang, setLang, onNavigate }: Gu
           <span>•</span>
           <a href="/contact" onClick={(e) => { e.preventDefault(); onNavigate("/contact"); }} style={{ color: "#7A6052", textDecoration: "none" }}>{lang === "ko" ? "문의하기" : "Contact"}</a>
         </div>
-        <div>© {new Date().getFullYear()} InSelf Studio Labs. All Rights Reserved.</div>
+        <div>© {new Date().getFullYear()} InSelf Studio. All Rights Reserved.</div>
       </footer>
     </div>
   );
